@@ -19,7 +19,7 @@ fault in its entrypoint.
 ## Image
 
 ```text
-ghcr.io/ly940779256-ux/clawops-openclaw-test:2026.12.1
+ghcr.io/ly940779256-ux/clawops/openclaw-test:2026.12.1
 ```
 
 Contents:
@@ -115,7 +115,7 @@ repository.
 $keyFile = "$env:TEMP\deepseek-key.txt"
 $key = Read-Host "DeepSeek API Key"
 Set-Content -LiteralPath $keyFile -Value $key -NoNewline
-$image = "ghcr.io/ly940779256-ux/clawops-openclaw-test"
+$image = "ghcr.io/ly940779256-ux/clawops/openclaw-test"
 docker build --secret "id=deepseek_key,src=$keyFile" `
   -f .\tools\fixtures\openclaw-test\Dockerfile `
   -t "${image}:2026.12.1" .

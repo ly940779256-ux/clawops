@@ -94,8 +94,8 @@ Docker 兜底镜像已发布到私有 GHCR：
 
 | 服务 | 镜像 | 大小 |
 |---|---|---|
-| cloud-server | `ghcr.io/ly940779256-ux/clawops-cloud-server:latest` | 约 301 MB |
-| mock-server | `ghcr.io/ly940779256-ux/clawops-mock-server:latest` | 约 301 MB |
+| cloud-server | `ghcr.io/ly940779256-ux/clawops/cloud-server:latest` | 约 301 MB |
+| mock-server | `ghcr.io/ly940779256-ux/clawops/mock-server:latest` | 约 301 MB |
 
 镜像使用 Azure Linux Node 24、非 root 用户和两阶段构建；编译器、Dev Container
 工具链及其他平台的 SQLite 预编译文件不会进入运行镜像。
@@ -122,7 +122,7 @@ T06–T08 完成后再承担完整管理平面。
 镜像本身始终是正常实例：
 
 ```text
-ghcr.io/ly940779256-ux/clawops-openclaw-test:2026.12.1
+ghcr.io/ly940779256-ux/clawops/openclaw-test:2026.12.1
 ```
 
 部署后通过注入脚本制造故障：

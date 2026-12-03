@@ -2,7 +2,7 @@ name: clawops-openclaw-test
 
 services:
   openclaw:
-    image: ghcr.io/ly940779256-ux/clawops-openclaw-test:2026.12.1
+    image: ghcr.io/ly940779256-ux/clawops/openclaw-test:2026.12.1
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:

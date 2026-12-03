@@ -1,6 +1,6 @@
 services:
   cloud-server:
-    image: ghcr.io/ly940779256-ux/clawops-cloud-server:latest
+    image: ghcr.io/ly940779256-ux/clawops/cloud-server:latest
     build:
       context: .
       dockerfile: Dockerfile
@@ -24,7 +24,7 @@ services:
       retries: 5
 
   mock-server:
-    image: ghcr.io/ly940779256-ux/clawops-mock-server:latest
+    image: ghcr.io/ly940779256-ux/clawops/mock-server:latest
     build:
       context: .
       dockerfile: Dockerfile

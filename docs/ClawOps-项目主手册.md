@@ -366,7 +366,7 @@ POST /demo/play?scenario=1..4
 通过脚本注入：
 
 ```text
-ghcr.io/ly940779256-ux/clawops-openclaw-test:2026.12.1
+ghcr.io/ly940779256-ux/clawops/openclaw-test:2026.12.1
 ```
 
 正确复现顺序：
@@ -391,8 +391,8 @@ Windows 的会话、插件二进制或绝对路径。每次重启容器都会从
 私有 GHCR 镜像：
 
 ```text
-ghcr.io/ly940779256-ux/clawops-cloud-server:latest
-ghcr.io/ly940779256-ux/clawops-mock-server:latest
+ghcr.io/ly940779256-ux/clawops/cloud-server:latest
+ghcr.io/ly940779256-ux/clawops/mock-server:latest
 ```
 
 ```bash
