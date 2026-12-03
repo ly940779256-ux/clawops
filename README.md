@@ -119,18 +119,22 @@ T06–T08 完成后再承担完整管理平面。
 ## 异常 OpenClaw 测试镜像
 
 测试专用镜像位于 `tools/fixtures/openclaw-test`，与正式插件和主链路完全隔离。
-同一个不可变镜像提供四个场景标签：
+镜像本身始终是正常实例：
 
 ```text
-ghcr.io/ly940779256-ux/clawops-openclaw-test:scenario-1-channel
-ghcr.io/ly940779256-ux/clawops-openclaw-test:scenario-2-config
-ghcr.io/ly940779256-ux/clawops-openclaw-test:scenario-3-tool-loop
-ghcr.io/ly940779256-ux/clawops-openclaw-test:scenario-4-subagent
+ghcr.io/ly940779256-ux/clawops-openclaw-test:2026.12.1
 ```
 
-镜像约 2.99 GB，包含官方 OpenClaw、DeepSeek 个人配置种子、飞书插件和测试驱动。
-每个新容器都从镜像内种子启动，不复制 Windows 会话或日志。测试 Key 在私有镜像层中，
-演示结束后必须轮换，禁止公开该镜像。场景 3、4 使用确定性测试遥测，不是真实模型故障。
+部署后通过注入脚本制造故障：
+
+```powershell
+docker compose -f .\tools\fixtures\openclaw-test\compose.yml up -d
+.\tools\fixtures\openclaw-test\inject.ps1 1
+```
+
+每次重启容器都会从干净种子恢复。镜像约 2.99 GB，包含官方 OpenClaw、DeepSeek
+个人配置种子、飞书插件和测试驱动。测试 Key 在私有镜像层中，演示结束后必须轮换，
+禁止公开该镜像。场景 3、4 使用确定性测试遥测，不是真实模型故障。
 
 ## 相关文档
 

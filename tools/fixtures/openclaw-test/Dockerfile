@@ -4,7 +4,6 @@ WORKDIR /app
 USER root
 ENV OPENCLAW_STATE_DIR=/opt/clawops/seed
 ENV OPENCLAW_CONFIG_PATH=/opt/clawops/seed/openclaw.json
-ENV CLAWOPS_SCENARIO=1
 ENV CLAWOPS_CLOUD_URL=http://host.docker.internal:4200
 
 RUN mkdir -p /opt/clawops/seed /opt/clawops/seed-workspace
@@ -24,9 +23,13 @@ RUN --mount=type=secret,id=deepseek_key,required=true \
 COPY tools/fixtures/openclaw-test/scenario-driver.mjs /opt/clawops/scenario-driver.mjs
 COPY tools/fixtures/openclaw-test/scenario-1.patch.json /opt/clawops/scenario-1.patch.json
 COPY tools/fixtures/openclaw-test/entrypoint.sh /opt/clawops/entrypoint.sh
+COPY tools/fixtures/openclaw-test/inject.sh /opt/clawops/inject.sh
 
-RUN chmod +x /opt/clawops/entrypoint.sh \
+RUN chmod +x /opt/clawops/entrypoint.sh /opt/clawops/inject.sh \
   && chown -R node:node /opt/clawops
+
+ENV OPENCLAW_STATE_DIR=/home/node/.openclaw
+ENV OPENCLAW_CONFIG_PATH=/home/node/.openclaw/openclaw.json
 
 USER node
 EXPOSE 18789

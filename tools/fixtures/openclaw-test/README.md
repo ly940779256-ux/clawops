@@ -1,37 +1,115 @@
-# OpenClaw fault test images
+# OpenClaw fault test image
 
-Test-only fixtures. They do not modify the production ClawOps plugin, cloud
+Test-only fixture. It does not modify the production ClawOps plugin, cloud
 server, or mock server.
 
-One pinned OpenClaw image is prepared with a clean personal configuration seed:
+The flow is:
 
-- OpenClaw `2026.12.1`
-- DeepSeek provider and the personal DeepSeek key
-- Feishu plugin installed, but no live Feishu account connected
-- A synthetic test driver that sends contract events and diagnosis cards
-- No copied sessions, logs, Windows plugins, or Windows paths
-- Fresh state copied from the seed on every new container
+```text
+start a normal OpenClaw container
+  → run an injection script against the live container
+  → inspect the resulting fault
+  → the test driver submits contract events to the mock cloud
+  → mock cloud creates the diagnosis task
+```
 
-The same image is published under four scenario tags:
+The image is always normal at boot. It is not pre-broken and does not inject a
+fault in its entrypoint.
+
+## Image
 
 ```text
 ghcr.io/ly940779256-ux/clawops-openclaw-test:2026.12.1
-ghcr.io/ly940779256-ux/clawops-openclaw-test:scenario-1-channel
-ghcr.io/ly940779256-ux/clawops-openclaw-test:scenario-2-config
-ghcr.io/ly940779256-ux/clawops-openclaw-test:scenario-3-tool-loop
-ghcr.io/ly940779256-ux/clawops-openclaw-test:scenario-4-subagent
 ```
 
-## Important security boundary
+Contents:
 
-This test image contains a model API key in its private image layers. Anyone
-allowed to pull the image can extract that key. Rotate the key after the
-hackathon and never publish this test image publicly.
+- Official OpenClaw `2026.12.1`
+- DeepSeek provider configured with the private test key
+- Feishu plugin installed, but no live Feishu account configured
+- A clean Linux state seed, without Windows sessions, logs, or plugin binaries
+- A test-only driver used after fault injection
+
+Image size is about 2.99 GB because the upstream OpenClaw runtime itself is
+2.81 GB.
+
+## Security warning
+
+The test image contains a model API key in private image layers. Anyone allowed
+to pull the image can extract it. Rotate the key after the hackathon and never
+publish this image publicly.
+
+## Run the normal instance
+
+Authenticate to GHCR first:
+
+```powershell
+gh auth token | docker login ghcr.io -u <github-user> --password-stdin
+```
+
+Start the mock cloud and normal OpenClaw instance:
+
+```powershell
+docker compose up -d mock-server
+docker compose -f .\tools\fixtures\openclaw-test\compose.yml pull
+docker compose -f .\tools\fixtures\openclaw-test\compose.yml up -d
+```
+
+The normal Gateway is exposed at `http://127.0.0.1:18800/healthz`.
+
+## Inject a fault after startup
+
+```powershell
+.\tools\fixtures\openclaw-test\inject.ps1 1
+```
+
+```bash
+./tools/fixtures/openclaw-test/inject-host.sh 1
+```
+
+| Scenario | Injection behavior | Result |
+|---|---|---|
+| `1` | Replace Feishu channel config with invalid credentials | Channel is broken; Gateway remains running |
+| `2` | Back up config, write invalid JSON, stop Gateway | Gateway exits with a real config error |
+| `3` | Create a test marker and submit a deterministic tool-loop event | Gateway remains normal; UI fixture receives tool-loop |
+| `4` | Create a test marker and submit a deterministic stuck-subagent event | Gateway remains normal; UI fixture receives subagent warning |
+
+For all scenarios the test-only driver sends the contract event and a template
+diagnosis card, then waits for the user's confirmation and reports the test
+repair result.
+
+Scenarios 3 and 4 are deterministic UI fixtures, not evidence that a real model
+produced those failures. Scenarios 1 and 2 produce real OpenClaw configuration
+faults. True automatic cloud detection requires the production collector (T03)
+and cloud detector/state machine (T07), which are intentionally not part of this
+fixture.
+
+View injected activity:
+
+```powershell
+docker logs clawops-openclaw-test-openclaw-1 --tail 80
+docker exec -u node clawops-openclaw-test-openclaw-1 cat /tmp/clawops-scenario-driver.log
+```
+
+## Reset
+
+Restarting the container restores the clean seed:
+
+```powershell
+docker compose -f .\tools\fixtures\openclaw-test\compose.yml restart
+```
+
+Stop everything:
+
+```powershell
+docker compose -f .\tools\fixtures\openclaw-test\compose.yml down -v
+docker compose down
+```
 
 ## Build and publish
 
-The key is supplied only as a BuildKit secret and is not read from repository
-files.
+The key is supplied only as a BuildKit secret and is never stored in the Git
+repository.
 
 ```powershell
 $keyFile = "$env:TEMP\deepseek-key.txt"
@@ -41,57 +119,7 @@ $image = "ghcr.io/ly940779256-ux/clawops-openclaw-test"
 docker build --secret "id=deepseek_key,src=$keyFile" `
   -f .\tools\fixtures\openclaw-test\Dockerfile `
   -t "${image}:2026.12.1" .
-foreach ($tag in "scenario-1-channel", "scenario-2-config", "scenario-3-tool-loop", "scenario-4-subagent") {
-  docker tag "${image}:2026.12.1" "${image}:$tag"
-  docker push "${image}:$tag"
-}
 docker push "${image}:2026.12.1"
 Remove-Item $keyFile
 Remove-Variable key
-```
-
-## Run one scenario
-
-The packages are private. Authenticate to GHCR with a GitHub account that has
-package read access:
-
-```powershell
-gh auth token | docker login ghcr.io -u <github-user> --password-stdin
-```
-
-Start the implementation-free mock cloud first:
-
-```powershell
-docker compose up -d mock-server
-```
-
-Then choose one profile:
-
-```powershell
-docker compose -f .\tools\fixtures\openclaw-test\compose.yml --profile scenario-1 pull
-docker compose -f .\tools\fixtures\openclaw-test\compose.yml --profile scenario-1 up -d
-```
-
-| Profile | Host port | Behavior |
-|---|---|---|
-| `scenario-1` | 18801 | Feishu channel uses deliberately invalid credentials |
-| `scenario-2` | 18802 | OpenClaw config is invalid, Gateway cannot start |
-| `scenario-3` | 18803 | Gateway healthy; fixture reports a tool failure loop |
-| `scenario-4` | 18804 | Gateway healthy; fixture reports a stuck subagent |
-
-The test driver posts `channel_error`/`startup_failure`/`tool_loop`/
-`subagent_stuck` to the mock server, publishes a template diagnosis after two
-seconds, and completes the repair command after confirmation.
-
-Scenarios 3 and 4 are deterministic fixture telemetry, not evidence that a real
-model produced those failures. Scenarios 1 and 2 include real OpenClaw config
-faults.
-
-Each test run must use a fresh container. Recreating the container resets its
-state from the image seed.
-
-Stop and remove:
-
-```powershell
-docker compose -f .\tools\fixtures\openclaw-test\compose.yml --profile scenario-1 down -v
 ```
