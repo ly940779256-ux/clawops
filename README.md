@@ -92,10 +92,13 @@ npm run typecheck
 
 Docker 兜底镜像已发布到私有 GHCR：
 
-| 服务 | 镜像 |
-|---|---|
-| cloud-server | `ghcr.io/ly940779256-ux/clawops-cloud-server:latest` |
-| mock-server | `ghcr.io/ly940779256-ux/clawops-mock-server:latest` |
+| 服务 | 镜像 | 大小 |
+|---|---|---|
+| cloud-server | `ghcr.io/ly940779256-ux/clawops-cloud-server:latest` | 约 301 MB |
+| mock-server | `ghcr.io/ly940779256-ux/clawops-mock-server:latest` | 约 301 MB |
+
+镜像使用 Azure Linux Node 24、非 root 用户和两阶段构建；编译器、Dev Container
+工具链及其他平台的 SQLite 预编译文件不会进入运行镜像。
 
 已获仓库访问权限的成员拉取：
 

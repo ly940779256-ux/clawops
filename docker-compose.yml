@@ -28,7 +28,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    command: ["npm", "run", "start", "-w", "@clawops/mock-server"]
+    command: ["node", "tools/mock-server/src/index.ts"]
     ports:
       - "4200:4200"
     environment:

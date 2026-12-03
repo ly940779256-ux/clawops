@@ -1,27 +1,47 @@
-FROM mcr.microsoft.com/devcontainers/typescript-node:22-bookworm@sha256:1496646b51a0aef4e76367a6bd5607a2b2bfeadfdd92026b9f2ec691bc0d25d9
+FROM mcr.microsoft.com/azurelinux/base/nodejs:24@sha256:2a3f16227988c4ac3900224e04189fde22abdd79acaa2ee7e1616775068dbba0 AS dependencies
+
+WORKDIR /app
+RUN tdnf install -y python3 make gcc gcc-c++ \
+  && tdnf clean all
+COPY package.json package-lock.json ./
+COPY packages/contract/package.json packages/contract/package.json
+COPY apps/cloud-server/package.json apps/cloud-server/package.json
+COPY apps/agent-plugin/package.json apps/agent-plugin/package.json
+COPY tools/mock-server/package.json tools/mock-server/package.json
+RUN npm ci --omit=dev \
+  && PREBUILD="linux-$(node -p process.arch).node" \
+  && find node_modules/better-sqlite3/prebuilds -type f ! -name "$PREBUILD" -delete \
+  && rm -rf node_modules/better-sqlite3/deps \
+    node_modules/better-sqlite3/src \
+    node_modules/better-sqlite3/build \
+    node_modules/better-sqlite3/binding.gyp \
+  && npm cache clean --force
+
+
+FROM mcr.microsoft.com/azurelinux/base/nodejs:24@sha256:2a3f16227988c4ac3900224e04189fde22abdd79acaa2ee7e1616775068dbba0 AS runtime
 
 LABEL org.opencontainers.image.source="https://github.com/ly940779256-ux/clawops"
 LABEL org.opencontainers.image.title="ClawOps"
 LABEL org.opencontainers.image.description="ClawOps OpenClaw cloud operations fallback service"
 
 WORKDIR /app
+COPY --from=dependencies /app/node_modules node_modules
 COPY package.json package-lock.json ./
-COPY packages/contract/package.json packages/contract/package.json
-COPY apps/cloud-server/package.json apps/cloud-server/package.json
-COPY apps/agent-plugin/package.json apps/agent-plugin/package.json
-COPY tools/mock-server/package.json tools/mock-server/package.json
-RUN npm ci
-
-COPY tsconfig.base.json ./
 COPY packages/contract packages/contract
 COPY apps/cloud-server apps/cloud-server
+COPY apps/agent-plugin apps/agent-plugin
 COPY tools/mock-server tools/mock-server
+
+RUN echo "clawops:x:10001:10001:ClawOps:/tmp:/sbin/nologin" >> /etc/passwd \
+  && echo "clawops:x:10001:" >> /etc/group \
+  && mkdir -p /data \
+  && chown -R 10001:10001 /data
 
 ENV NODE_ENV=production
 ENV PORT=4100
 ENV CLAWOPS_DATA_DIR=/data
-RUN mkdir -p /data && chown -R node:node /data
+ENV HOME=/tmp
 
-USER node
+USER clawops
 EXPOSE 4100
-CMD ["npm", "run", "start", "-w", "@clawops/cloud-server"]
+CMD ["node", "apps/cloud-server/src/index.ts"]

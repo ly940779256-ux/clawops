@@ -378,9 +378,11 @@ docker compose down
 
 仓库成员也可在本地构建：`docker compose up --build -d`。
 
-基础镜像固定为微软官方 MCR Node 22 digest，不依赖 Docker Hub。两个服务已实际
-构建并通过 `healthy` 检查。云端当前只实现 `/health` 和数据库表结构，完整业务
-API 属于 T06–T08。
+镜像约 301 MB，使用微软官方 MCR Azure Linux Node 24 运行时，不依赖 Docker Hub。
+构建采用两阶段：编译阶段临时安装 Python/GCC，运行阶段只保留生产依赖和
+`linux-x64` SQLite 原生模块，并以非 root 用户运行。两个服务已通过强制远端拉取和
+`healthy` 检查。云端当前只实现 `/health` 和数据库表结构，完整业务 API 属于
+T06–T08。
 
 ## 8. 24 小时黑客松执行
 
