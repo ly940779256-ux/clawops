@@ -1,0 +1,12 @@
+node_modules/
+dist/
+*.log
+.env
+.env.*
+!.env.example
+data/
+tools/env/runtime/
+tools/env/*.pid
+*.db
+*.db-shm
+*.db-wal

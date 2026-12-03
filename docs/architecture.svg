@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" role="img" aria-labelledby="title desc">
+  <title id="title">ClawOps 端云架构图</title>
+  <desc id="desc">OpenClaw 用户端实例通过上行事件和长轮询连接云端管理平面，控制台与手机确认页读取云端 API。</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#071421"/>
+      <stop offset="1" stop-color="#102b3f"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ff7a45"/>
+      <stop offset="1" stop-color="#ffb45c"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#000" flood-opacity="0.28"/>
+    </filter>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#88a6ba"/>
+    </marker>
+  </defs>
+
+  <rect width="1600" height="900" fill="url(#bg)"/>
+  <circle cx="1480" cy="60" r="240" fill="#17394d" opacity="0.45"/>
+  <circle cx="80" cy="830" r="260" fill="#1b3040" opacity="0.65"/>
+
+  <text x="90" y="82" fill="#fff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="44" font-weight="700">ClawOps 端云架构</text>
+  <text x="92" y="120" fill="#94b1c4" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="21">本地部署 · 云端运维 · 用户确认 · 全程审计</text>
+
+  <rect x="80" y="180" width="500" height="600" rx="30" fill="#0b2030" stroke="#27495e" filter="url(#shadow)"/>
+  <text x="116" y="228" fill="#ffb45c" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="20" font-weight="700">用户端 · 本地</text>
+  <text x="116" y="268" fill="#fff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="28" font-weight="700">OpenClaw 实例</text>
+
+  <rect x="116" y="304" width="428" height="102" rx="18" fill="#123348" stroke="#2f5e77"/>
+  <text x="142" y="344" fill="#fff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="21" font-weight="600">clawops-agent 伴侣插件</text>
+  <text x="142" y="376" fill="#9eb8c8" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="16">采集 · 心跳 · 本地诊断 · 修复执行</text>
+
+  <rect x="116" y="428" width="428" height="88" rx="18" fill="#123348" stroke="#2f5e77"/>
+  <text x="142" y="464" fill="#fff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="20" font-weight="600">模型 Key 与运行状态</text>
+  <text x="142" y="494" fill="#9eb8c8" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="16">只留在用户端</text>
+
+  <rect x="116" y="538" width="428" height="88" rx="18" fill="#123348" stroke="#2f5e77"/>
+  <text x="142" y="574" fill="#fff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="20" font-weight="600">配置快照与回滚</text>
+  <text x="142" y="604" fill="#9eb8c8" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="16">修复前先留退路</text>
+
+  <rect x="116" y="650" width="428" height="88" rx="18" fill="#1e2f32" stroke="#4f675f"/>
+  <text x="142" y="686" fill="#cde3d5" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="18" font-weight="600">飞书 / Telegram / 其他渠道</text>
+  <text x="142" y="716" fill="#94b1a2" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="15">Gateway :18790（演示隔离端口）</text>
+
+  <rect x="680" y="180" width="510" height="600" rx="30" fill="#0b2030" stroke="#27495e" filter="url(#shadow)"/>
+  <text x="716" y="228" fill="#ffb45c" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="20" font-weight="700">云端 · 管理平面</text>
+  <text x="716" y="268" fill="#fff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="28" font-weight="700">ClawOps Cloud</text>
+
+  <rect x="716" y="304" width="438" height="92" rx="18" fill="#123348" stroke="#2f5e77"/>
+  <text x="742" y="342" fill="#fff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="20" font-weight="600">事件接入与异常检测</text>
+  <text x="742" y="372" fill="#9eb8c8" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="15">心跳 · 渠道 · 启动 · 工具循环 · 子 agent</text>
+
+  <rect x="716" y="416" width="438" height="92" rx="18" fill="#123348" stroke="#2f5e77"/>
+  <text x="742" y="454" fill="#fff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="20" font-weight="600">任务状态机</text>
+  <text x="742" y="484" fill="#9eb8c8" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="15">检测 → 诊断 → 确认 → 执行 → 结果</text>
+
+  <rect x="716" y="528" width="438" height="92" rx="18" fill="#123348" stroke="#2f5e77"/>
+  <text x="742" y="566" fill="#fff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="20" font-weight="600">SQLite 事实与审计</text>
+  <text x="742" y="596" fill="#9eb8c8" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="15">每次诊断、确认、执行、token 消耗可追溯</text>
+
+  <rect x="716" y="640" width="438" height="98" rx="18" fill="#2f271f" stroke="#73543a"/>
+  <text x="742" y="678" fill="#ffd7b1" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="19" font-weight="600">下行修复指令</text>
+  <text x="742" y="708" fill="#cfae91" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="15">插件每 5 秒长轮询，只拉取本实例任务</text>
+
+  <rect x="1270" y="180" width="250" height="260" rx="30" fill="#0b2030" stroke="#27495e" filter="url(#shadow)"/>
+  <text x="1296" y="224" fill="#ffb45c" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="19" font-weight="700">用户界面</text>
+  <rect x="1296" y="250" width="198" height="72" rx="14" fill="#123348" stroke="#2f5e77"/>
+  <text x="1314" y="281" fill="#fff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="17" font-weight="600">运营控制台</text>
+  <text x="1314" y="304" fill="#9eb8c8" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="13">总览 · 任务 · 审计</text>
+  <rect x="1296" y="336" width="198" height="72" rx="14" fill="#123348" stroke="#2f5e77"/>
+  <text x="1314" y="367" fill="#fff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="17" font-weight="600">手机确认页</text>
+  <text x="1314" y="390" fill="#9eb8c8" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="13">扫码打开 · 大字确认</text>
+
+  <rect x="1270" y="480" width="250" height="214" rx="30" fill="#0b2030" stroke="#27495e" filter="url(#shadow)"/>
+  <text x="1296" y="524" fill="#ffb45c" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="19" font-weight="700">演示与兜底</text>
+  <text x="1296" y="560" fill="#dbeaf2" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="16">契约模拟器 :4200</text>
+  <text x="1296" y="592" fill="#dbeaf2" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="16">4 场景一键注入</text>
+  <text x="1296" y="624" fill="#dbeaf2" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="16">本地闭环 · 断网可演示</text>
+  <text x="1296" y="656" fill="#9eb8c8" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="13">AI 失败时静默使用模板</text>
+
+  <path d="M 580 400 L 680 400" stroke="#88a6ba" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+  <text x="594" y="386" fill="#b8cedb" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="14">HTTPS 上行事件</text>
+  <path d="M 680 690 L 580 690" stroke="#ffb45c" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+  <text x="585" y="676" fill="#ffcf9e" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="14">长轮询指令</text>
+  <path d="M 1190 320 L 1270 320" stroke="#88a6ba" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+  <path d="M 1270 560 L 1190 560" stroke="#88a6ba" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+
+  <rect x="80" y="818" width="1440" height="46" rx="14" fill="#0c1b27" stroke="#203b4b"/>
+  <text x="104" y="848" fill="#94b1c4" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="16">信任边界：模型 Key、日志原文和完整配置不离开用户端；云端只保存状态、诊断结论、操作摘要与 token 元数据。</text>
+</svg>

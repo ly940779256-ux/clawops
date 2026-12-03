@@ -1,0 +1,29 @@
+{
+  "name": "clawops",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ClawOps - OpenClaw cloud operations platform",
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "tools/*"
+  ],
+  "scripts": {
+    "dev:cloud": "npm run dev -w @clawops/cloud-server",
+    "dev:console": "npm run dev -w @clawops/console",
+    "dev:mock": "npm run dev -w @clawops/mock-server",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "build": "npm run build --workspaces --if-present"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true
+  }
+}
