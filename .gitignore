@@ -7,6 +7,8 @@ dist/
 data/
 tools/env/runtime/
 tools/env/*.pid
+tools/fixtures/**/deepseek-key.txt
+tools/fixtures/**/*-key.txt
 *.db
 *.db-shm
 *.db-wal

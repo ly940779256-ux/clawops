@@ -360,7 +360,28 @@ POST /demo/play?scenario=1..4
 当前四个故障开关驱动模拟器闭环。真实故障接线依赖 T03–T05 和 T10–T13，
 不能在赛前演示中冒充已完成。
 
-### 7.3 Docker 兜底
+### 7.3 异常 OpenClaw 测试镜像
+
+`tools/fixtures/openclaw-test` 提供与正式插件隔离的异常实例镜像：
+
+```text
+ghcr.io/ly940779256-ux/clawops-openclaw-test:scenario-1-channel
+ghcr.io/ly940779256-ux/clawops-openclaw-test:scenario-2-config
+ghcr.io/ly940779256-ux/clawops-openclaw-test:scenario-3-tool-loop
+ghcr.io/ly940779256-ux/clawops-openclaw-test:scenario-4-subagent
+```
+
+四个标签指向同一 digest，不重复占用镜像层。镜像基于官方 OpenClaw
+`2026.12.1`，使用构建时生成的 Linux 个人配置种子，不复制 Windows 的会话、
+插件二进制或绝对路径。每个新容器都重置到干净状态。
+
+- 场景 1：飞书使用故意无效的凭据，Gateway 仍可运行。
+- 场景 2：运行时配置损坏，Gateway 启动失败。
+- 场景 3、4：Gateway 健康，测试驱动按契约上报确定性异常遥测。
+- 正式 `clawops-agent` 插件、云端和模拟器均未修改。
+- 测试镜像包含私有模型 Key，必须在黑客松后轮换且不得公开。
+
+### 7.4 Docker 兜底
 
 私有 GHCR 镜像：
 

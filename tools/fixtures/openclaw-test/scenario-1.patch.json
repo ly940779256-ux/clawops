@@ -1,0 +1,15 @@
+{
+  "channels": {
+    "feishu": {
+      "enabled": true,
+      "dmPolicy": "allowlist",
+      "groupPolicy": "disabled",
+      "accounts": {
+        "default": {
+          "appId": "cli_invalid_test_only",
+          "appSecret": "invalid-test-only-secret"
+        }
+      }
+    }
+  }
+}

@@ -116,6 +116,22 @@ T06–T08 完成后再承担完整管理平面。
 基础镜像固定为微软官方 MCR 的 Node 22 digest。当前网络无法访问 Docker Hub，
 该选型不依赖第三方镜像加速器。
 
+## 异常 OpenClaw 测试镜像
+
+测试专用镜像位于 `tools/fixtures/openclaw-test`，与正式插件和主链路完全隔离。
+同一个不可变镜像提供四个场景标签：
+
+```text
+ghcr.io/ly940779256-ux/clawops-openclaw-test:scenario-1-channel
+ghcr.io/ly940779256-ux/clawops-openclaw-test:scenario-2-config
+ghcr.io/ly940779256-ux/clawops-openclaw-test:scenario-3-tool-loop
+ghcr.io/ly940779256-ux/clawops-openclaw-test:scenario-4-subagent
+```
+
+镜像约 2.99 GB，包含官方 OpenClaw、DeepSeek 个人配置种子、飞书插件和测试驱动。
+每个新容器都从镜像内种子启动，不复制 Windows 会话或日志。测试 Key 在私有镜像层中，
+演示结束后必须轮换，禁止公开该镜像。场景 3、4 使用确定性测试遥测，不是真实模型故障。
+
 ## 相关文档
 
 - [架构图](docs/architecture.svg)
