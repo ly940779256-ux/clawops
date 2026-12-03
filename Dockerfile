@@ -1,5 +1,9 @@
 FROM mcr.microsoft.com/devcontainers/typescript-node:22-bookworm@sha256:1496646b51a0aef4e76367a6bd5607a2b2bfeadfdd92026b9f2ec691bc0d25d9
 
+LABEL org.opencontainers.image.source="https://github.com/ly940779256-ux/clawops"
+LABEL org.opencontainers.image.title="ClawOps"
+LABEL org.opencontainers.image.description="ClawOps OpenClaw cloud operations fallback service"
+
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY packages/contract/package.json packages/contract/package.json
