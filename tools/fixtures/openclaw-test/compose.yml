@@ -1,23 +1,14 @@
 name: clawops-openclaw-test
 
 x-openclaw-test: &openclaw-test
-  image: ghcr.io/ly940779256-ux/clawops-openclaw-test:2026.12.1
-  build:
-    context: ../../..
-    dockerfile: tools/fixtures/openclaw-test/Dockerfile
-    secrets:
-      - deepseek_key
   extra_hosts:
     - "host.docker.internal:host-gateway"
   stop_grace_period: 5s
 
-secrets:
-  deepseek_key:
-    file: ${DEEPSEEK_KEY_FILE:-../../deepseek-key.txt}
-
 services:
   scenario-1:
     <<: *openclaw-test
+    image: ghcr.io/ly940779256-ux/clawops-openclaw-test:scenario-1-channel
     profiles: ["scenario-1"]
     ports:
       - "18801:18789"
@@ -27,6 +18,7 @@ services:
 
   scenario-2:
     <<: *openclaw-test
+    image: ghcr.io/ly940779256-ux/clawops-openclaw-test:scenario-2-config
     profiles: ["scenario-2"]
     ports:
       - "18802:18789"
@@ -36,6 +28,7 @@ services:
 
   scenario-3:
     <<: *openclaw-test
+    image: ghcr.io/ly940779256-ux/clawops-openclaw-test:scenario-3-tool-loop
     profiles: ["scenario-3"]
     ports:
       - "18803:18789"
@@ -45,6 +38,7 @@ services:
 
   scenario-4:
     <<: *openclaw-test
+    image: ghcr.io/ly940779256-ux/clawops-openclaw-test:scenario-4-subagent
     profiles: ["scenario-4"]
     ports:
       - "18804:18789"

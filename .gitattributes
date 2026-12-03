@@ -13,6 +13,9 @@ docker-compose.yml text eol=lf
 *.tsx text eol=lf
 *.json text eol=lf
 *.md text eol=lf
+*.mjs text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
 *.svg text eol=lf
 
 *.docx binary
