@@ -90,15 +90,25 @@ npm run dev:cloud      # 云端骨架，4100
 npm run typecheck
 ```
 
-Docker 兜底：
+Docker 兜底镜像已发布到私有 GHCR：
+
+| 服务 | 镜像 |
+|---|---|
+| cloud-server | `ghcr.io/ly940779256-ux/clawops-cloud-server:latest` |
+| mock-server | `ghcr.io/ly940779256-ux/clawops-mock-server:latest` |
+
+已获仓库访问权限的成员拉取：
 
 ```bash
-docker compose up --build -d
+gh auth token | docker login ghcr.io -u <github-user> --password-stdin
+docker compose pull
+docker compose up -d
 docker compose down
 ```
 
-已验证 cloud-server 与 mock-server 均达到 `healthy`。当前云端骨架只暴露
-`/health`；T06–T08 完成后再承担完整管理平面。
+没有 `gh` 时，使用具备 `read:packages` 权限的 GitHub PAT 登录 GHCR。已验证
+cloud-server 与 mock-server 均达到 `healthy`。当前云端骨架只暴露 `/health`；
+T06–T08 完成后再承担完整管理平面。
 
 基础镜像固定为微软官方 MCR 的 Node 22 digest。当前网络无法访问 Docker Hub，
 该选型不依赖第三方镜像加速器。

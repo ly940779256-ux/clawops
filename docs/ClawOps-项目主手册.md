@@ -362,10 +362,21 @@ POST /demo/play?scenario=1..4
 
 ### 7.3 Docker 兜底
 
+私有 GHCR 镜像：
+
+```text
+ghcr.io/ly940779256-ux/clawops-cloud-server:latest
+ghcr.io/ly940779256-ux/clawops-mock-server:latest
+```
+
 ```bash
-docker compose up --build -d
+gh auth token | docker login ghcr.io -u <github-user> --password-stdin
+docker compose pull
+docker compose up -d
 docker compose down
 ```
+
+仓库成员也可在本地构建：`docker compose up --build -d`。
 
 基础镜像固定为微软官方 MCR Node 22 digest，不依赖 Docker Hub。两个服务已实际
 构建并通过 `healthy` 检查。云端当前只实现 `/health` 和数据库表结构，完整业务
