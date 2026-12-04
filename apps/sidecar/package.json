@@ -1,0 +1,16 @@
+{
+  "name": "@clawops/sidecar",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@clawops/contract": "*",
+    "@hono/node-server": "^2.1.11",
+    "hono": "^4.13.23"
+  }
+}

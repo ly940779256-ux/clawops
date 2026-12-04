@@ -1,4 +1,5 @@
-import type { DiagnosisCard } from "./diagnosis.ts";
+import type { DiagnosisCard, DiagnosisEvidence } from "./diagnosis.ts";
+import type { FaultKind, FaultSignature } from "./events.ts";
 
 export type TaskStatus =
   | "detected"
@@ -16,13 +17,26 @@ export type RepairAction =
   | "disable_skill"
   | "kill_subagent";
 
-export type RepairScenario = "channel" | "config" | "skill_loop" | "subagent";
-
 export const ACTION_LABEL: Record<RepairAction, string> = {
   reconnect_channel: "重新授权并重连渠道",
   rollback_config: "回滚到最近可用配置并重启",
   disable_skill: "禁用异常技能",
   kill_subagent: "终止卡死的后台任务",
+};
+
+export const REPAIR_ACTIONS: readonly RepairAction[] = [
+  "reconnect_channel",
+  "rollback_config",
+  "disable_skill",
+  "kill_subagent",
+];
+
+export const ACTION_FOR_KIND: Record<FaultKind, RepairAction> = {
+  channel: "reconnect_channel",
+  config: "rollback_config",
+  gateway_down: "rollback_config",
+  skill_loop: "disable_skill",
+  subagent: "kill_subagent",
 };
 
 export const TERMINAL_TASK_STATUSES: readonly TaskStatus[] = [
@@ -39,15 +53,30 @@ export const ACTIVE_TASK_STATUSES: readonly TaskStatus[] = [
   "executing",
 ];
 
+export interface VerificationCheck {
+  name: string;
+  ok: boolean;
+  detail?: string;
+}
+
+export interface RepairVerification {
+  ok: boolean;
+  checks: VerificationCheck[];
+  gateway_ok: boolean;
+  elapsed_ms: number;
+}
+
 export interface RepairTask {
   task_id: string;
   instance_id: string;
-  scenario: RepairScenario;
+  signature: FaultSignature;
   status: TaskStatus;
   created_ts: number;
   updated_ts: number;
   card?: DiagnosisCard;
+  evidence?: DiagnosisEvidence;
   result_detail?: string;
+  verification?: RepairVerification;
 }
 
 export const TASK_TRANSITIONS: Readonly<
@@ -62,3 +91,23 @@ export const TASK_TRANSITIONS: Readonly<
   failed: [],
   cancelled: [],
 };
+
+export interface DiagnoseCommand {
+  kind: "diagnose";
+  command_id: string;
+  task_id: string;
+  signature: FaultSignature;
+  deadline_ts: number;
+}
+
+export interface RepairCommand {
+  kind: "repair";
+  command_id: string;
+  task_id: string;
+  action: RepairAction;
+  action_params: Record<string, unknown>;
+  signature: FaultSignature;
+  deadline_ts: number;
+}
+
+export type Command = DiagnoseCommand | RepairCommand;

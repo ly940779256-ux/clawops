@@ -1,8 +1,8 @@
 {
   "id": "clawops-agent",
   "name": "ClawOps Agent",
-  "description": "ClawOps companion plugin loaded by the isolated demo environment.",
-  "version": "0.1.0",
+  "description": "Thin hook forwarder that feeds observations to the ClawOps guardian sidecar.",
+  "version": "0.2.0",
   "activation": {
     "onStartup": true
   },
@@ -10,7 +10,7 @@
     "type": "object",
     "additionalProperties": false,
     "properties": {
-      "cloudUrl": {
+      "sidecarUrl": {
         "type": "string",
         "format": "uri"
       },
@@ -21,10 +21,16 @@
       "reportEnabled": {
         "type": "boolean",
         "default": true
+      },
+      "hookTimeoutMs": {
+        "type": "integer",
+        "minimum": 100,
+        "maximum": 10000,
+        "default": 1500
       }
     },
     "required": [
-      "cloudUrl",
+      "sidecarUrl",
       "instanceId"
     ]
   }

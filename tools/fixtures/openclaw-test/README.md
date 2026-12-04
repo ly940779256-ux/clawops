@@ -9,9 +9,15 @@ The flow is:
 start a normal OpenClaw container
   → run an injection script against the live container
   → inspect the resulting fault
-  → the test driver submits contract events to the mock cloud
-  → mock cloud creates the diagnosis task
+  → the test driver plays the sidecar role: fault → diagnose command → ack
+    → diag_result → repair command → ack → repair_result
+  → mock cloud creates the task, stores the case and updates its case library
 ```
+
+> **Contract v2:** this directory now targets contract v2 (`fault` events with
+> signatures, `diagnose | repair` commands with ack). The published
+> `2026.12.1` image still carries the v1 driver and cannot drive a v2 cloud.
+> Rebuild it with the command at the end of this README before using it.
 
 The image is always normal at boot. It is not pre-broken and does not inject a
 fault in its entrypoint.
@@ -74,15 +80,16 @@ The normal Gateway is exposed at `http://127.0.0.1:18800/healthz`.
 | `3` | Create a test marker and submit a deterministic tool-loop event | Gateway remains normal; UI fixture receives tool-loop |
 | `4` | Create a test marker and submit a deterministic stuck-subagent event | Gateway remains normal; UI fixture receives subagent warning |
 
-For all scenarios the test-only driver sends the contract event and a template
-diagnosis card, then waits for the user's confirmation and reports the test
-repair result.
+For all scenarios the test-only driver sends the `fault` event with its
+signature, acknowledges the `diagnose` command, publishes a template card, then
+waits for the user's confirmation, acknowledges the `repair` command and
+reports the result with a verification block.
 
 Scenarios 3 and 4 are deterministic UI fixtures, not evidence that a real model
 produced those failures. Scenarios 1 and 2 produce real OpenClaw configuration
-faults. True automatic cloud detection requires the production collector (T03)
-and cloud detector/state machine (T07), which are intentionally not part of this
-fixture.
+faults. True automatic cloud detection requires the production plugin hooks
+(T04), sidecar fault detection (T05) and cloud state machine (T09), which are
+intentionally not part of this fixture.
 
 View injected activity:
 

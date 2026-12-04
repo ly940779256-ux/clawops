@@ -12,6 +12,7 @@
     "dev:cloud": "npm run dev -w @clawops/cloud-server",
     "dev:console": "npm run dev -w @clawops/console",
     "dev:mock": "npm run dev -w @clawops/mock-server",
+    "dev:sidecar": "npm run dev -w @clawops/sidecar",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "build": "npm run build --workspaces --if-present"
   },

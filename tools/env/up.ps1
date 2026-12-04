@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
   [int]$Port = 18790,
-  [string]$CloudUrl = "http://127.0.0.1:4200",
+  [string]$SidecarUrl = "http://127.0.0.1:18791",
   [string]$InstanceId = "demo-01",
   [switch]$Reset
 )
@@ -61,7 +61,7 @@ $pluginPatch = @{
       "clawops-agent" = @{
         enabled = $true
         config = @{
-          cloudUrl = $CloudUrl
+          sidecarUrl = $SidecarUrl
           instanceId = $InstanceId
           reportEnabled = $true
         }
@@ -83,7 +83,7 @@ Write-Host ""
 Write-Host "[clawops] Environment ready"
 Write-Host "  Gateway : http://127.0.0.1:$Port/"
 Write-Host "  Instance: $InstanceId"
-Write-Host "  Cloud   : $CloudUrl"
+Write-Host "  Sidecar : $SidecarUrl"
 Write-Host "  Config  : $configPath"
 Write-Host "  Stop    : Ctrl+C"
 Write-Host ""

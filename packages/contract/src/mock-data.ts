@@ -1,152 +1,224 @@
 import type { DiagnosisCard } from "./diagnosis.ts";
 import type {
-  EventType,
+  FaultEvent,
+  FaultKind,
+  FaultSignature,
   HeartbeatPayload,
-  Severity,
-  UplinkEvent,
 } from "./events.ts";
-import type { RepairAction, RepairScenario } from "./tasks.ts";
+import { fingerprintFor } from "./events.ts";
 
 export const MOCK_INSTANCE_ID = "demo-01";
 
-export const MOCK_HEARTBEAT: HeartbeatPayload & {
-  instance_id: string;
-  type: EventType;
-  severity: Severity;
-} = {
-  instance_id: MOCK_INSTANCE_ID,
-  type: "heartbeat",
-  severity: "info",
+export const SIDECAR_VERSION = "0.2.0";
+
+export const MOCK_HEARTBEAT: HeartbeatPayload = {
+  gateway_ok: true,
+  plugin_connected: true,
   channels: [{ name: "飞书", ok: true }],
   active_sessions: 1,
-  gateway_ok: true,
+  sidecar: {
+    pid: 4242,
+    version: SIDECAR_VERSION,
+    uptime_sec: 3600,
+    restarts: 0,
+    outbox_depth: 0,
+    last_fault_ts: null,
+  },
 };
 
-const channelCard: DiagnosisCard = {
-  title: "你的飞书渠道掉线了",
-  reason: "授权 token 过期",
-  impact: "飞书消息无法收发",
-  suggestion: "重新授权即可恢复",
-  risk: "low",
-  action: "reconnect_channel",
-  action_params: { channel: "飞书" },
-};
+export const TEMPLATE_CARDS: Record<FaultKind, (subject: string) => DiagnosisCard> =
+  {
+    channel: () => ({
+      title: "你的飞书渠道掉线了",
+      reason: "授权 token 过期",
+      impact: "飞书消息无法收发",
+      suggestion: "重新授权即可恢复",
+      risk: "low",
+      action: "reconnect_channel",
+      action_params: { channel: "飞书" },
+    }),
+    config: () => ({
+      title: "龙虾启动失败了",
+      reason: "最近的配置修改有错误",
+      impact: "龙虾当前无法工作",
+      suggestion: "恢复到之前可用的配置版本",
+      risk: "medium",
+      action: "rollback_config",
+      action_params: {},
+    }),
+    gateway_down: () => ({
+      title: "龙虾的后台进程失联了",
+      reason: "Gateway 进程已退出且没有自动拉起",
+      impact: "龙虾完全无法工作",
+      suggestion: "由边车重启到最近可用的配置",
+      risk: "medium",
+      action: "rollback_config",
+      action_params: {},
+    }),
+    skill_loop: (subject) => ({
+      title: `${subject} 技能反复出错`,
+      reason: "该技能连续 6 次执行失败",
+      impact: "正在拖垮其他任务",
+      suggestion: "先停用它，不影响其他功能",
+      risk: "medium",
+      action: "disable_skill",
+      action_params: { skill: subject },
+    }),
+    subagent: (subject) => ({
+      title: "一个后台任务卡住了",
+      reason: "运行超过 5 分钟没有结束且持续消耗额度",
+      impact: "正在持续消耗你的模型费用",
+      suggestion: "立即终止它",
+      risk: "high",
+      action: "kill_subagent",
+      action_params: { subagent_id: subject },
+    }),
+  };
 
-const configCard: DiagnosisCard = {
-  title: "龙虾启动失败了",
-  reason: "最近的配置修改有错误",
-  impact: "龙虾当前无法工作",
-  suggestion: "恢复到之前可用的配置版本",
-  risk: "medium",
-  action: "rollback_config",
-  action_params: {},
-};
-
-const skillLoopCard: DiagnosisCard = {
-  title: "daily-report 技能反复出错",
-  reason: "该技能连续 6 次执行失败",
-  impact: "正在拖垮其他任务",
-  suggestion: "先停用它，不影响其他功能",
-  risk: "medium",
-  action: "disable_skill",
-  action_params: { skill: "daily-report" },
-};
-
-const subagentCard: DiagnosisCard = {
-  title: "一个后台任务卡住了",
-  reason: "运行超过 5 分钟没有结束且持续消耗额度",
-  impact: "正在持续消耗你的模型费用",
-  suggestion: "立即终止它",
-  risk: "high",
-  action: "kill_subagent",
-  action_params: { subagent_id: "sub-demo-stuck" },
-};
-
-export const DIAGNOSIS_TEMPLATES: Record<RepairScenario, DiagnosisCard> = {
-  channel: channelCard,
-  config: configCard,
-  skill_loop: skillLoopCard,
-  subagent: subagentCard,
-};
-
-export interface DemoScenarioDefinition {
-  id: string;
-  scenario: RepairScenario;
-  action: RepairAction;
-  title: string;
-  event: Omit<UplinkEvent, "ts">;
-  card: DiagnosisCard;
-  repairDetail: string;
+export function templateCard(signature: FaultSignature): DiagnosisCard {
+  return TEMPLATE_CARDS[signature.kind](signature.subject);
 }
 
-export const DEMO_SCENARIOS: Record<"1" | "2" | "3" | "4", DemoScenarioDefinition> =
-  {
-    "1": {
-      id: "1",
-      scenario: "channel",
-      action: "reconnect_channel",
-      title: "渠道掉线",
-      event: {
-        instance_id: MOCK_INSTANCE_ID,
-        type: "channel_error",
-        severity: "warn",
-        payload: { channel: "飞书", reason: "授权 token 过期" },
+export interface DemoScenarioDefinition {
+  id: "1" | "2" | "3" | "4";
+  title: string;
+  fault: Omit<
+    FaultEvent,
+    "ts" | "seq" | "instance_id" | "source" | "boot_id"
+  >;
+  repairDetail: string;
+  verification: { name: string; detail: string }[];
+}
+
+const channelSignature: FaultSignature = {
+  fingerprint: fingerprintFor("channel", "feishu", "token expired"),
+  kind: "channel",
+  subject: "feishu",
+  detail: "飞书授权 token 已过期",
+};
+
+const configSignature: FaultSignature = {
+  fingerprint: fingerprintFor("config", "openclaw.json", "invalid json"),
+  kind: "config",
+  subject: "openclaw.json",
+  detail: "配置文件不是合法 JSON",
+};
+
+const skillLoopSignature: FaultSignature = {
+  fingerprint: fingerprintFor("skill_loop", "daily-report", "exec failed"),
+  kind: "skill_loop",
+  subject: "daily-report",
+  detail: "exec 工具连续失败",
+};
+
+const subagentSignature: FaultSignature = {
+  fingerprint: fingerprintFor("subagent", "sub-demo-stuck", "idle tokens"),
+  kind: "subagent",
+  subject: "sub-demo-stuck",
+  detail: "子任务长时间无产出但持续消耗 token",
+};
+
+export const DEMO_SCENARIOS: Record<
+  DemoScenarioDefinition["id"],
+  DemoScenarioDefinition
+> = {
+  "1": {
+    id: "1",
+    title: "渠道掉线",
+    fault: {
+      type: "fault",
+      severity: "warn",
+      signature: channelSignature,
+      payload: {
+        evidence: [
+          "飞书 webhook 返回 401",
+          "最近一次成功收发在 2 小时前",
+        ],
+        occurrences: 3,
+        window_sec: 60,
+        attributes: { channel: "飞书" },
       },
-      card: channelCard,
-      repairDetail: "飞书渠道重新授权并重连成功",
     },
-    "2": {
-      id: "2",
-      scenario: "config",
-      action: "rollback_config",
-      title: "配置改坏",
-      event: {
-        instance_id: MOCK_INSTANCE_ID,
-        type: "startup_failure",
-        severity: "critical",
-        payload: {
-          doctor_output: "Invalid config: gateway.mode is missing",
-          config_path: "~/.openclaw/openclaw.json",
-        },
+    repairDetail: "飞书渠道重新授权并重连成功",
+    verification: [
+      { name: "渠道连通性", detail: "webhook 返回 200" },
+      { name: "收发自检", detail: "测试消息已送达" },
+    ],
+  },
+  "2": {
+    id: "2",
+    title: "配置改坏",
+    fault: {
+      type: "fault",
+      severity: "critical",
+      signature: configSignature,
+      payload: {
+        evidence: [
+          "doctor: invalid config, gateway.mode is missing",
+          "启动日志最后一行是 JSON 解析错误",
+        ],
+        occurrences: 1,
+        window_sec: 60,
+        attributes: { config_path: "~/.openclaw/openclaw.json" },
       },
-      card: configCard,
-      repairDetail: "已回滚到最近一次可用配置并重启成功",
     },
-    "3": {
-      id: "3",
-      scenario: "skill_loop",
-      action: "disable_skill",
-      title: "技能崩溃循环",
-      event: {
-        instance_id: MOCK_INSTANCE_ID,
-        type: "tool_loop",
-        severity: "warn",
-        payload: {
-          skill: "daily-report",
-          tool: "exec",
-          fail_count: 6,
-          window_sec: 60,
-        },
+    repairDetail: "已回滚到最近一次可用配置并重启成功",
+    verification: [
+      { name: "配置可解析", detail: "回滚到快照 snapshot-0003" },
+      { name: "Gateway 健康", detail: "/healthz 返回 200" },
+    ],
+  },
+  "3": {
+    id: "3",
+    title: "技能崩溃循环",
+    fault: {
+      type: "fault",
+      severity: "warn",
+      signature: skillLoopSignature,
+      payload: {
+        evidence: [
+          "工具 exec 在 60 秒内失败 6 次",
+          "错误堆栈指向 daily-report 技能",
+        ],
+        occurrences: 6,
+        window_sec: 60,
+        attributes: { skill: "daily-report", tool: "exec" },
       },
-      card: skillLoopCard,
-      repairDetail: "daily-report 已停用，60 秒内无新增失败",
     },
-    "4": {
-      id: "4",
-      scenario: "subagent",
-      action: "kill_subagent",
-      title: "子 agent 卡死",
-      event: {
-        instance_id: MOCK_INSTANCE_ID,
-        type: "subagent_stuck",
-        severity: "critical",
-        payload: {
-          subagent_id: "sub-demo-stuck",
-          spawned_sec_ago: 360,
-          tokens_since_spawn: 12500,
-        },
+    repairDetail: "daily-report 已停用，60 秒内无新增失败",
+    verification: [
+      { name: "技能已禁用", detail: "plugins.entries.daily-report.enabled=false" },
+      { name: "失败计数归零", detail: "窗口内新增失败 0 次" },
+    ],
+  },
+  "4": {
+    id: "4",
+    title: "子 agent 卡死",
+    fault: {
+      type: "fault",
+      severity: "critical",
+      signature: subagentSignature,
+      payload: {
+        evidence: [
+          "子任务已运行 360 秒无产出",
+          "期间消耗 12500 tokens",
+        ],
+        occurrences: 1,
+        window_sec: 300,
+        attributes: { spawned_sec_ago: 360, tokens_since_spawn: 12500 },
       },
-      card: subagentCard,
-      repairDetail: "后台任务 sub-demo-stuck 已终止，停止消耗额度",
     },
-  };
+    repairDetail: "后台任务 sub-demo-stuck 已终止，停止消耗额度",
+    verification: [
+      { name: "子任务已退出", detail: "进程树中不再存在" },
+      { name: "额度停止消耗", detail: "tokens 增量归零" },
+    ],
+  },
+};
+
+export const HISTORY_SIGNATURES = {
+  channel: channelSignature,
+  config: configSignature,
+  skillLoop: skillLoopSignature,
+  subagent: subagentSignature,
+} as const;

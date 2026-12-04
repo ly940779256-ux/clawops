@@ -7,6 +7,7 @@ COPY package.json package-lock.json ./
 COPY packages/contract/package.json packages/contract/package.json
 COPY apps/cloud-server/package.json apps/cloud-server/package.json
 COPY apps/agent-plugin/package.json apps/agent-plugin/package.json
+COPY apps/sidecar/package.json apps/sidecar/package.json
 COPY tools/mock-server/package.json tools/mock-server/package.json
 RUN npm ci --omit=dev \
   && PREBUILD="linux-$(node -p process.arch).node" \
@@ -30,6 +31,7 @@ COPY package.json package-lock.json ./
 COPY packages/contract packages/contract
 COPY apps/cloud-server apps/cloud-server
 COPY apps/agent-plugin apps/agent-plugin
+COPY apps/sidecar apps/sidecar
 COPY tools/mock-server tools/mock-server
 
 RUN echo "clawops:x:10001:10001:ClawOps:/tmp:/sbin/nologin" >> /etc/passwd \

@@ -1,18 +1,24 @@
 import { setTimeout as delay } from "node:timers/promises";
 
 const scenario = process.env.CLAWOPS_SCENARIO ?? "1";
-const cloudUrl = (process.env.CLAWOPS_CLOUD_URL ?? "http://host.docker.internal:4200").replace(
-  /\/$/,
-  "",
-);
+const cloudUrl = (
+  process.env.CLAWOPS_CLOUD_URL ?? "http://host.docker.internal:4200"
+).replace(/\/$/, "");
 const instanceId =
   process.env.CLAWOPS_INSTANCE_ID ?? `openclaw-test-${scenario}`;
+const bootId = `fixture-${instanceId}-${Date.now()}`;
 
 const scenarios = {
   "1": {
-    type: "channel_error",
+    signature: {
+      fingerprint: "channel:feishu:token-expired",
+      kind: "channel",
+      subject: "feishu",
+      detail: "飞书授权 token 已过期",
+    },
     severity: "warn",
-    payload: { channel: "飞书", reason: "授权 token 过期" },
+    evidence: ["飞书 webhook 返回 401", "最近一次成功收发在 2 小时前"],
+    attributes: { channel: "飞书" },
     card: {
       title: "你的飞书渠道掉线了",
       reason: "授权 token 过期",
@@ -24,12 +30,18 @@ const scenarios = {
     },
   },
   "2": {
-    type: "startup_failure",
-    severity: "critical",
-    payload: {
-      doctor_output: "Invalid JSON in openclaw.json",
-      config_path: "~/.openclaw/openclaw.json",
+    signature: {
+      fingerprint: "config:openclaw-json:invalid-json",
+      kind: "config",
+      subject: "openclaw.json",
+      detail: "配置文件不是合法 JSON",
     },
+    severity: "critical",
+    evidence: [
+      "doctor: invalid JSON in openclaw.json",
+      "启动日志最后一行是 JSON 解析错误",
+    ],
+    attributes: { config_path: "~/.openclaw/openclaw.json" },
     card: {
       title: "龙虾启动失败了",
       reason: "最近的配置修改有错误",
@@ -41,14 +53,15 @@ const scenarios = {
     },
   },
   "3": {
-    type: "tool_loop",
-    severity: "warn",
-    payload: {
-      skill: "daily-report",
-      tool: "exec",
-      fail_count: 6,
-      window_sec: 60,
+    signature: {
+      fingerprint: "skill_loop:daily-report:exec-failed",
+      kind: "skill_loop",
+      subject: "daily-report",
+      detail: "exec 工具连续失败",
     },
+    severity: "warn",
+    evidence: ["工具 exec 在 60 秒内失败 6 次", "错误堆栈指向 daily-report 技能"],
+    attributes: { skill: "daily-report", tool: "exec" },
     card: {
       title: "daily-report 技能反复出错",
       reason: "该技能连续 6 次执行失败",
@@ -60,13 +73,15 @@ const scenarios = {
     },
   },
   "4": {
-    type: "subagent_stuck",
-    severity: "critical",
-    payload: {
-      subagent_id: "sub-openclaw-test",
-      spawned_sec_ago: 360,
-      tokens_since_spawn: 12500,
+    signature: {
+      fingerprint: "subagent:sub-openclaw-test:idle-tokens",
+      kind: "subagent",
+      subject: "sub-openclaw-test",
+      detail: "子任务长时间无产出但持续消耗 token",
     },
+    severity: "critical",
+    evidence: ["子任务已运行 360 秒无产出", "期间消耗 12500 tokens"],
+    attributes: { spawned_sec_ago: 360, tokens_since_spawn: 12500 },
     card: {
       title: "一个后台任务卡住了",
       reason: "运行超过 5 分钟没有结束且持续消耗额度",
@@ -83,6 +98,10 @@ const current = scenarios[scenario];
 if (!current) {
   throw new Error(`Unknown CLAWOPS_SCENARIO=${scenario}`);
 }
+
+const occurrences = scenario === "3" ? 6 : 1;
+
+let sequence = Date.now();
 
 async function request(path, init) {
   let lastError;
@@ -102,55 +121,113 @@ async function request(path, init) {
   throw lastError;
 }
 
-async function postEvent(type, severity, payload) {
+async function postEvent(type, severity, payload, extra = {}) {
+  sequence += 1;
   return request("/api/events", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
       instance_id: instanceId,
-      type,
+      seq: sequence,
+      boot_id: bootId,
       ts: Math.floor(Date.now() / 1000),
       severity,
+      source: "sidecar",
+      type,
       payload,
+      ...extra,
     }),
+  });
+}
+
+async function pollCommand() {
+  for (let attempt = 0; attempt < 600; attempt += 1) {
+    const command = await request(
+      `/api/commands/pending?instance_id=${encodeURIComponent(instanceId)}`,
+    );
+    if (command) return command;
+    await delay(1000);
+  }
+  throw new Error("Timed out waiting for a cloud command");
+}
+
+async function ackCommand(taskId, commandId) {
+  return request(`/api/commands/${encodeURIComponent(taskId)}/ack`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ command_id: commandId }),
   });
 }
 
 console.log(
   `[clawops-test] instance=${instanceId} scenario=${scenario} cloud=${cloudUrl}`,
 );
-const created = await postEvent(current.type, current.severity, current.payload);
-if (!created?.task_id) {
-  throw new Error("Cloud did not create a task for the injected fault");
-}
-console.log(`[clawops-test] created task ${created.task_id}`);
 
-await delay(2000);
+sequence += 1;
+await request("/api/events", {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({
+    instance_id: instanceId,
+    seq: sequence,
+    boot_id: bootId,
+    ts: Math.floor(Date.now() / 1000),
+    severity: current.severity,
+    source: "sidecar",
+    type: "fault",
+    signature: current.signature,
+    payload: {
+      evidence: current.evidence,
+      occurrences,
+      window_sec: 60,
+      attributes: current.attributes,
+    },
+  }),
+});
+
+const diagnose = await pollCommand();
+if (diagnose?.kind !== "diagnose") {
+  throw new Error(`Expected a diagnose command, got ${JSON.stringify(diagnose)}`);
+}
+await ackCommand(diagnose.task_id, diagnose.command_id);
+console.log(`[clawops-test] diagnose command acknowledged for ${diagnose.task_id}`);
+
 await postEvent("diag_result", "info", {
-  task_id: created.task_id,
+  task_id: diagnose.task_id,
   card: current.card,
   engine: "template",
+  evidence: {
+    sample_size: 0,
+    success_rate: null,
+    case_ids: [],
+    matched_rule_id: null,
+    confidence: "low",
+  },
+  elapsed_ms: 200,
+  model: null,
 });
-console.log(`[clawops-test] diagnosis card published for ${created.task_id}`);
+console.log(`[clawops-test] diagnosis card published for ${diagnose.task_id}`);
 
-for (;;) {
-  const command = await request(
-    `/api/commands/pending?instance_id=${encodeURIComponent(instanceId)}`,
-  );
-  if (!command) {
-    await delay(2000);
-    continue;
-  }
-  console.log(`[clawops-test] command received: ${command.action}`);
-  await delay(3000);
-  await postEvent("repair_result", "info", {
-    task_id: command.task_id,
-    action: command.action,
-    ok: true,
-    detail: `Test fixture completed ${command.action}`,
-  });
-  console.log(`[clawops-test] repair result published for ${command.task_id}`);
-  break;
+const repair = await pollCommand();
+if (repair?.kind !== "repair") {
+  throw new Error(`Expected a repair command, got ${JSON.stringify(repair)}`);
 }
+await ackCommand(repair.task_id, repair.command_id);
+console.log(`[clawops-test] repair command acknowledged: ${repair.action}`);
 
+await delay(3000);
+await postEvent("repair_result", "info", {
+  task_id: repair.task_id,
+  action: repair.action,
+  ok: true,
+  detail: `Test fixture completed ${repair.action}`,
+  verification: {
+    ok: true,
+    checks: [{ name: "fixture", ok: true, detail: "test fixture completed" }],
+    gateway_ok: true,
+    elapsed_ms: 3000,
+  },
+  elapsed_ms: 3000,
+});
+console.log(`[clawops-test] repair result published for ${repair.task_id}`);
 console.log("[clawops-test] scenario driver finished");

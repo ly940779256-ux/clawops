@@ -18,11 +18,22 @@ npm run dev:mock
 ```
 
 On first run the scripts create an isolated workspace, install the local
-`clawops-agent` plugin, and enable it with:
+`clawops-agent` plugin, and point it at the sidecar:
 
-- `cloudUrl = http://127.0.0.1:4200`
+- `sidecarUrl = http://127.0.0.1:18791`
 - `instanceId = demo-01`
-- conversation access enabled for the collector work in T03
+- conversation access enabled for the collector work in T04
+
+The plugin only forwards hooks to the sidecar. It has no cloud URL and no model
+key.
+
+Start the sidecar in a third terminal when you want the real guardian loop:
+
+```powershell
+$env:CLAWOPS_GATEWAY_URL = "http://127.0.0.1:18790"
+$env:CLAWOPS_CLOUD_URL = "http://127.0.0.1:4200"
+npm run dev:sidecar
+```
 
 Use `-Reset` on PowerShell or `--reset` on Bash to discard the isolated runtime
 and rebuild it.
@@ -42,7 +53,8 @@ The pre-event mock loop accepts four switches:
 ./tools/env/inject.sh 1
 ```
 
-These switches drive the full simulator state machine. They do not mutate the
-real OpenClaw process yet; live fault wiring belongs to T10-T13 and T03-T05.
+These switches drive the full simulator state machine, including the sidecar
+command channel, case library and rule distillation. They do not mutate the
+real OpenClaw process yet; live fault wiring belongs to T13-T16 and T03-T07.
 Scenario 2 is currently simulated in the same flow, not written into the
 isolated config.
