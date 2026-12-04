@@ -30,6 +30,10 @@ node tools/e2e/run.mjs skill-loop
 # 2. subagent: a real sub-agent kept busy past the 300s threshold, then aborted
 node tools/e2e/run.mjs subagent-stuck --wait-seconds 340
 
+# detection + confirmation + real repair + self-check
+node tools/e2e/run.mjs skill-loop --cloud-url http://127.0.0.1:4100 --require-cloud --confirm
+node tools/e2e/run.mjs subagent-stuck --cloud-url http://127.0.0.1:4100 --require-cloud --confirm --wait-seconds 340
+
 # 3. channel: real outbound send through a channel with a broken token
 node tools/e2e/run.mjs channel
 
@@ -48,6 +52,7 @@ Useful flags:
 | ------------------- | ----------------------- | ---------------------------------------------------------------- |
 | `--cloud-url`       | `http://127.0.0.1:4200` | Where the sidecar uplinks and where task confirmation is read. `none` disables it and relies on the sidecar outbox. |
 | `--require-cloud`   | off                     | Fail the run if the cloud API cannot confirm the fault task.     |
+| `--confirm`         | off                     | Confirm the task through the cloud API, let the real sidecar run the repair, and require `succeeded`. |
 | `--gateway-port`    | `18795`                 | Throwaway Gateway port.                                          |
 | `--sidecar-port`    | `18796`                 | Throwaway sidecar port.                                          |
 | `--stub-port`       | `18801`                 | Scripted model endpoint.                                         |

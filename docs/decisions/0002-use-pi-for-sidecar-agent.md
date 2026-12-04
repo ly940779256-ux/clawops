@@ -25,8 +25,8 @@ Pi 的模型目录与 OpenClaw 的模型名称并不完全相同。当前默认�
 
 - Pi 只运行在用户机器的边车进程内，模型 Key 通过 provider 的环境变量
   （如 `DEEPSEEK_API_KEY`）读取，不进入仓库、日志或云端。
-- 当前只提供 `createPiDiagnosisAgent()` 骨架。真实模型调用属于 T06，
-  赛前不启用。
+- 当前已验证真实 DeepSeek 调用与模板降级；真实调用会记录 provider 返回的 token
+  与 cost，诊断阶段仍然不启用任何工具。
 - 诊断阶段 `tools=[]`，系统提示词只允许输出契约卡片 JSON；即使未来增加
   工具，`beforeToolCall` 也必须默认拒绝。
 - 工具执行使用 `sequential`，禁止 Pi 自带的任意 shell、文件写入和自动修复。

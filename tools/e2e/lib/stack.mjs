@@ -385,6 +385,45 @@ export class FaultStack {
     );
   }
 
+  async confirmAndWait(taskId, timeoutMs = 180_000) {
+    const deadline = Date.now() + 120_000;
+    while (Date.now() < deadline) {
+      const detail = await fetchJson(
+        `${this.cloudUrl}/api/tasks/${encodeURIComponent(taskId)}`,
+        {},
+        5_000,
+      ).catch(() => null);
+      if (detail?.ok && detail.body?.status === "pending_confirm") {
+        const confirm = await fetchJson(
+          `${this.cloudUrl}/api/tasks/${encodeURIComponent(taskId)}/confirm`,
+          { method: "POST", headers: { "content-type": "application/json" }, body: "{}" },
+          10_000,
+        );
+        if (confirm.ok) break;
+        if (confirm.status !== 409) {
+          throw new Error(
+            `task confirm failed: HTTP ${confirm.status} ${JSON.stringify(confirm.body)}`,
+          );
+        }
+      }
+      await delay(1_000);
+    }
+    return waitFor(
+      `task ${taskId} repair result`,
+      async () => {
+        const response = await fetchJson(
+          `${this.cloudUrl}/api/tasks/${encodeURIComponent(taskId)}`,
+          {},
+          5_000,
+        ).catch(() => null);
+        if (!response?.ok) return null;
+        const status = response.body?.status;
+        return status === "succeeded" || status === "failed" ? response.body : null;
+      },
+      { timeoutMs, intervalMs: 2_000 },
+    );
+  }
+
   async cloudReachable() {
     if (this.cloudUrl === "none") return false;
     try {

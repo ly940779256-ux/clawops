@@ -39,6 +39,7 @@ const settings = {
   workDir: options.workDir ? String(options.workDir) : undefined,
   keep: Boolean(options.keep),
   requireCloud: Boolean(options.requireCloud),
+  confirm: Boolean(options.confirm),
   failures: Number(options.failures ?? 5),
   skill: String(options.skill ?? "daily-report"),
   channel: String(options.channelName ?? "telegram"),
@@ -150,6 +151,7 @@ async function runSkillLoop() {
     warn(`expected skill subject "${settings.skill}", got "${result.subject}"`);
   }
   ok(`skill_loop fault observed via ${result.source} (subject ${result.subject})`);
+  await confirmIfRequested(result);
   return result;
 }
 
@@ -187,14 +189,18 @@ async function runSubagentStuck() {
     result.spawnedSecAgo = attributes.spawned_sec_ago;
   }
 
-  log(`stopping the sub-agent with sessions.abort (${spawn.childSessionKey})`);
-  try {
-    const abort = await stack.abortSession(spawn.childSessionKey, spawn.runId);
-    result.abort = abort;
-    log(`sessions.abort -> ${JSON.stringify(abort)}`);
-  } catch (error) {
-    result.abort = { error: error.message };
-    warn(`sessions.abort failed: ${error.message}`);
+  if (settings.confirm) {
+    await confirmIfRequested(result);
+  } else {
+    log(`stopping the sub-agent with sessions.abort (${spawn.childSessionKey})`);
+    try {
+      const abort = await stack.abortSession(spawn.childSessionKey, spawn.runId);
+      result.abort = abort;
+      log(`sessions.abort -> ${JSON.stringify(abort)}`);
+    } catch (error) {
+      result.abort = { error: error.message };
+      warn(`sessions.abort failed: ${error.message}`);
+    }
   }
   ok(`subagent fault observed via ${result.source} (subject ${result.subject})`);
   return result;
@@ -228,14 +234,34 @@ async function runConfig() {
   try {
     found = await stack.waitForFault("config", since, settings.configTimeoutMs);
   } finally {
-    stack.restoreConfig();
+    if (!settings.confirm) stack.restoreConfig();
   }
   const result = describe("config", "config", found);
   if (result.subject !== "openclaw.json") {
     warn(`expected config subject "openclaw.json", got "${result.subject}"`);
   }
   ok(`config fault observed via ${result.source} (subject ${result.subject})`);
+  await confirmIfRequested(result);
+  if (settings.confirm) stack.restoreConfig();
   return result;
+}
+
+async function confirmIfRequested(result) {
+  if (!settings.confirm) return;
+  if (!result.taskId) {
+    throw new Error("--confirm requires cloud task visibility (use --cloud-url and --require-cloud)");
+  }
+  log(`confirming task ${result.taskId} from the cloud API`);
+  const final = await stack.confirmAndWait(result.taskId);
+  result.status = final.status;
+  result.verification = final.verification;
+  result.repairDetail = final.result_detail;
+  if (final.status !== "succeeded") {
+    throw new Error(
+      `task ${result.taskId} repair ended ${final.status}: ${final.result_detail ?? ""}`,
+    );
+  }
+  ok(`repair succeeded for ${result.taskId}`);
 }
 
 function describe(scenario, kind, found) {

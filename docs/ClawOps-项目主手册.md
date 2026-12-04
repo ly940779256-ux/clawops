@@ -55,23 +55,23 @@
 
 ### 0.3 当前阶段
 
-赛前工程底座已完成并整体升级到契约 v2，现场任务 T03–T18 尚未开工：
+赛前工程底座已完成并整体升级到契约 v2；T03–T12 已实现，T13–T16 正在做真实
+环境验收：
 
 | 部分 | 状态 |
 |---|---|
 | 共享契约 v2（事件、指纹、命令、状态机、病例、规则） | 完成 |
 | 契约模拟器（全部 API、命令通道、病例库、规则蒸馏、四场景） | 完成并验收 |
-| 边车骨架（守护环、心跳、探针、轮询、ack、FIFO outbox、快照、模板诊断） | 完成，真实跑通检测与诊断 |
-| Pi 本地诊断 agent 骨架（空工具、模型目录、默认拒绝工具调用） | 完成，真实模型调用待 T06 |
-| 回归测试与 CI（outbox、状态机、命令租约、脱敏、数据库迁移） | 19 个测试通过，GitHub Actions 已配置 |
-| 插件薄转发层 | 完成，真实钩子注册待 T04 |
-| 云端骨架 | 仅 `/health` 与 schema v2，业务 API 待 T08–T11 |
-| 控制台 | 未实现，待 T12 |
-| 隔离环境包、测试镜像、Docker 兜底 | 完成，镜像已按 v2 重建并推送 |
-| 真实故障接线 | 未开始，属于 T13–T16 |
+| 边车（守护环、心跳、探针、轮询、ack、FIFO outbox、快照、渠道探测） | 完成 |
+| Pi 本地诊断（真实 DeepSeek 调用 + 模板降级） | 完成 |
+| 真实插件钩子（工具、子 agent、模型用量、渠道发送） | 完成，6 类钩子已注册 |
+| 云端业务 API（SQLite、状态机、租约、病例、规则、审计） | 完成 |
+| 响应式控制台与极简确认深链 | 完成，桌面/平板/手机实测 |
+| 真实故障接线 | 渠道、配置、技能、子 agent 四场景全部完成，见 [验收记录](验收记录-2026-12-04.md) |
+| 回归测试与 CI | 单元/集成 45+，控制台 18；真实故障驱动见 `tools/e2e` |
 
-**当前可演示的是模拟器闭环与“真实边车 + 模拟云端”的检测链路**，不是完整真实
-链路。演示话术不得把两者混为一谈。
+**真实链路已经可演示**：正式插件 → 边车 → 真实云端 → 控制台确认 → 边车修复。
+模拟器仍用于离线演示与契约回归，两者不得混为一谈。
 
 ### 0.4 快速导航
 
@@ -808,15 +808,14 @@ CREATE INDEX idx_audit_task ON audit_logs (task_id, id);
 
 | kind | 信号 | 触发条件 | 关键证据 | 动作 | 误报控制 | 实现状态 |
 |---|---|---|---|---|---|---|
-| `channel` | 渠道收发/授权错误 | 收到 `fault` 即成立 | 渠道名、HTTP 状态、最近成功时间 | `reconnect_channel` | 同指纹活动任务去重 | 模拟器/测试镜像；真实提取 T05 |
-| `config` | 启动失败、doctor 文本 | 收到 `fault` 即成立 | doctor 摘要、配置路径 | `rollback_config` | 同上 | 模拟器/测试镜像；真实解析 T05 |
+| `channel` | 渠道主动探测 + 出站发送结果 | `channels status --probe` 失败，或收到 `message_sent success=false` | 渠道名、probe 错误、发送错误 | `reconnect_channel` | 同指纹活动任务去重 + 60 秒窗口 | **已实现**，真实飞书验收 |
+| `config` | 配置文件 JSON 解析 | 配置读取失败即成立 | 解析错误、配置路径 | `rollback_config` | 只在错误指纹变化时上报 | **已实现**，真实配置损坏验收 |
 | `gateway_down` | 边车探针 | `/healthz` 非 2xx 或超时；首次失败或 ok→down 翻转 | 探针返回码/错误 | `rollback_config` | 只在状态翻转时上报，不重复刷 | **已实现**，端到端验收 |
-| `skill_loop` | 工具失败计数 | 120 秒内同 skill+tool 失败 ≥5 次 | 技能名、工具名、次数、窗口 | `disable_skill` | 双阈值（次数 + 窗口） | 模拟器/测试镜像；真实计数 T05 |
-| `subagent` | 子任务生命周期 + token 增量 | 运行 ≥300 秒且 token 仍增长 | 子任务 id、时长、token | `kill_subagent` | 双条件（时长 + 消耗） | 模拟器/测试镜像；真实生命周期 T05 |
+| `skill_loop` | 工具失败计数 | 120 秒内同 skill+tool 失败 ≥5 次 | 技能名、工具名、次数、窗口 | `disable_skill` | 双阈值（次数 + 窗口） | **已实现**，真实工具失败验收 |
+| `subagent` | 子任务生命周期 + token 增量 | 运行 ≥300 秒且 token 仍增长 | 子任务 id、时长、token | `kill_subagent` | 双条件（时长 + 消耗） | **已实现**，真实子 agent 验收 |
 
-阈值实现：`tools/mock-server/src/index.ts:344` 的 `detectFault()`。
-也就是说**真实云端目前还没有这套规则**，T09 负责搬过去；模拟器里的行为是契约的
-可执行参考。
+检测阈值在模拟器的 `detectFault()` 与真实云端的 `CloudStore.detect()` 中保持一致；
+边车在钩子端做同样的窗口与 token 判定。可重复的故障驱动见 `tools/e2e`。
 
 #### 4.2.3 在线状态与心跳缺失
 
@@ -873,10 +872,10 @@ detect(kind, payload):
    规则待实现，方案见 4.2.7。
 3. **配置漂移**当前未接入：快照在存，哈希比对、结构化 diff、健康证据关联与确认
    回滚待实现，方案见 4.2.7。
-4. **渠道“半死”**（能连上但收不到消息）缺少消息生命周期与主动探测采集。
-5. **真实钩子尚未接入**：插件只发存活事件，四类行为故障目前由模拟器/测试镜像
-   产生（T04/T05）。
-6. **真实云端规则未实现**：规则在模拟器里，T09 搬到云端。
+4. **渠道“半死”**：已加入主动 `channels status --probe` 检测；消息生命周期级别的
+   收发验证仍属于后续扩展。
+5. **真实钩子已接入**：正式插件注册工具、子 agent、模型用量和渠道发送钩子。
+6. **真实云端规则已实现**：事件落库、检测、命令租约、病例和规则均在云端 SQLite。
 
 #### 4.2.7 后续扩展场景与检测方案
 
@@ -1182,7 +1181,9 @@ provider 注册、模型选择、系统提示词与工具护栏：
 - 凭据由 Pi provider 从 `DEEPSEEK_API_KEY` 读取，只留在用户机器。
 - Pi 不负责权限沙箱；回环监听、脱敏、确认、动作白名单、超时和审计都由 ClawOps
   自己执行。
-- 当前只验证 agent 创建与模型选择，**不调用真实模型**。真实调用和用量记录属于 T06。
+- 当前已验证真实 DeepSeek 调用：`engine=agent`，模型 `deepseek-flash`，卡片经过
+  白名单与风险校验，用量按 provider 的 cost 回传。无 Key、超时或非法输出时静默降级
+  模板，`engine=template`。
 
 详见 [ADR 0002](decisions/0002-use-pi-for-sidecar-agent.md)。
 
@@ -1190,24 +1191,15 @@ provider 注册、模型选择、系统提示词与工具护栏：
 
 ```text
 取 repair 命令 → ack
- → snapshotConfig()        复制 openclaw.json，保留最近 5 份
+ → 选择最近可用配置快照（排除已确认坏的渠道指纹）
  → 白名单校验 action       只允许四个动作
- → 执行 runbook（T07）
- → 自检（T07）：Gateway 健康 / 渠道连通 / 技能禁用 / 子任务退出
+ → 执行 runbook：渠道重连 / 配置回滚重启 / 禁用技能 / 终止子任务
+ → 自检：配置校验、Gateway 健康、渠道探测、技能读回、子任务退出
  → 上报 repair_result（ok 与 verification.ok 同时为真才算成功）
 ```
 
-当前骨架只实现快照与“未实现”失败路径，返回：
-
-```json
-{
-  "ok": false,
-  "detail": "修复执行器尚未实现（T07）；已创建配置快照 snapshot-….json",
-  "verification": { "ok": false, "checks": [...], "gateway_ok": false, "elapsed_ms": 5 }
-}
-```
-
-这不是缺陷，是刻意留出的 T07 挂载点：宁可如实失败，也不假装修好。
+渠道修复会等待最多约 20 秒的 `channels status --probe` 重试，避免热加载尚未完成时
+误判失败。修复失败会写入病例库，不伪造成功。
 
 ### 5.6 脱敏规则
 
@@ -1535,7 +1527,7 @@ Remove-Item $keyFile
 ```text
 ghcr.io/ly940779256-ux/clawops/cloud-server:latest
 ghcr.io/ly940779256-ux/clawops/mock-server:latest
-manifest: sha256:45bbf416dd4696a4a380dc4681b835dec8fdbd9b4285414de2cf169de8d9c657
+manifest: sha256:6fbbe47d078bbaf41890a7806c0997d6a2349464dcccfc24bce1511842c39735
 ```
 
 ```bash
@@ -1598,6 +1590,9 @@ docker compose down
 | T17 | 演示物料 | 90/30 秒脚本、海报、架构图、README | 3h | 无 |
 | T18 | 兜底与录屏 | 断网完整演示、手机热点确认 | 2h | T12 |
 
+> T03–T16 已完成并做了真实环境验收，结果见
+> [验收记录](验收记录-2026-12-04.md)；T17、T18 的物料与断网彩排仍待执行。
+
 ### 9.3 时间线
 
 | 阶段 | 重点 |
@@ -1629,27 +1624,31 @@ H12 后不加功能。任务超期 50% 立即降级，保 4 个场景中的至�
 |---|---|
 | 契约 v2（事件、指纹、命令、状态机、动作、病例、规则） | 完成 |
 | 契约模拟器（全部 API、命令通道、病例库、规则蒸馏、4 场景） | 完成并验收 |
-| 边车骨架（守护环、心跳、探针、轮询、ack、FIFO outbox、快照、模板诊断） | 完成，真实跑通检测与诊断 |
-| Pi 本地诊断 agent 骨架（空工具、模型目录、默认拒绝工具调用） | 完成，真实模型调用待 T06 |
-| 回归测试与 CI（outbox、状态机、租约、脱敏、迁移、Pi 骨架） | 19 个测试通过，GitHub Actions 已配置 |
-| 插件薄转发层 | 完成，钩子注册待 T04 |
-| OpenClaw 隔离环境包 | 完成，18790 可用，配置指向边车 |
+| 边车（守护环、心跳、探针、渠道探测、轮询、ack、FIFO outbox、快照） | 完成 |
+| Pi 本地诊断（真实模型 + 模板降级） | 完成 |
+| 插件真实钩子（工具、子 agent、模型、渠道） | 完成，6 类钩子 |
+| 云端业务 API（SQLite、状态机、租约、病例、规则、审计） | 完成 |
+| 响应式控制台与极简确认深链 | 完成，375/768/1440 实测 |
+| 单元/集成测试与 CI | 45+ 测试；控制台 18 测试；GitHub Actions |
+| OpenClaw 隔离环境包 | 完成，18790 可用，自动拉起边车 |
 | 4 个故障开关 | 完成，驱动模拟器闭环 |
 | 5 套诊断模板 | 完成 |
 | 90/30 秒演示脚本、海报、架构图、README | 完成并渲染检查 |
-| 云端 Docker 兜底 | 完成，v2 镜像已推送，两个容器 healthy |
+| 云端 Docker 兜底 | 完成，v2 镜像已推送 |
 | 测试镜像 | 完成，v2 驱动已重建推送 |
-| 真实 OpenClaw 故障接线 | 不属于赛前准备，现场 T13–T16 |
+| 真实 OpenClaw 故障接线 | 四场景完成，见 [验收记录](验收记录-2026-12-04.md) |
 
 ### 10.2 命令速查
 
 ```powershell
-npm run typecheck                 # 五个 workspace
-npm test                          # 19 个回归测试
+npm run typecheck                 # 六个 workspace
+npm test                          # 45+ 回归测试
+npm run test -w @clawops/console  # 18 个控制台测试
 npm run dev:mock                  # 模拟器 4200
 npm run dev:sidecar               # 边车 18791
-.\tools\env\up.ps1 -Reset         # 隔离龙虾 18790
-.\tools\env\inject.ps1 1          # 注入场景 1
+.\tools\env\up.ps1 -Reset         # 隔离龙虾 18790 + 自动边车
+.\tools\env\inject.ps1 1          # 注入模拟场景
+node tools/e2e/run.mjs all --cloud-url http://127.0.0.1:4100 --require-cloud
 docker compose up -d              # 云端兜底 4100 + 模拟器 4200
 ```
 
@@ -1667,12 +1666,19 @@ docker compose up -d              # 云端兜底 4100 + 模拟器 4200
 | 8 | 规则蒸馏 | 同一新指纹成功 5 次 | 第 3 次出 `draft`，第 5 次 `active` |
 | 9 | 边车探针 | 边车指向不存在的 Gateway | 出现 `gateway_down` 故障与 `guardian` 审计 |
 | 10 | outbox | 停云端 10 秒再恢复 | 按原顺序补齐；旧事件不被新事件越过，最终 outbox 归零 |
-| 11 | 真实边车修复 | 确认 `gateway_down` 任务 | 任务 `failed`，detail 注明 T07 未实现，病例 `engine=template` |
+| 11 | 真实修复 | 确认渠道/配置/技能/子 agent 任务 | 对应 runbook 执行并自检通过；病例入库 |
 | 12 | 活动告警保持 | 故障后发送健康心跳 | 未修复前仍为 `warn/critical`，成功修复后才回 `online` |
 | 13 | 命令租约 | ack 后不返回结果，缩短租约至 1 秒 | 到期出现 `redrive`；达到次数上限后任务 `failed` |
 | 14 | 跨实例结果 | 用另一实例的 ID 上报原任务结果 | `400`，原任务状态不变 |
 | 15 | JSON 脱敏 | 输入 JSON token、JWT、URL 凭据与本地路径 | 全部替换为 `[redacted]` 或 `[path]` |
 | 16 | 数据库迁移 | 在旧表结构上启动两次 | 自动补齐列和索引，重复执行不报错；唯一键含 `boot_id` |
+| 17 | 真实渠道修复 | 坏飞书密钥 → 探测 → 确认 | 配置恢复、渠道 probe 通过、任务 succeeded |
+| 18 | 真实配置修复 | 写坏 JSON + 停 Gateway → 确认 | 回滚快照、config validate、Gateway 200 |
+| 19 | 真实技能循环 | `tools/e2e/run.mjs skill-loop --confirm` | 5 次真实工具失败 → 确认 → 技能禁用 → succeeded |
+| 20 | 真实子 agent | `tools/e2e/run.mjs subagent-stuck --confirm` | 301 秒/token 增长 → 确认 → `sessions.abort` → succeeded |
+
+真实环境的四场景任务、诊断引擎与自检证据见
+[验收记录](验收记录-2026-12-04.md)。
 
 ---
 
@@ -1870,5 +1876,7 @@ Gateway 已死，插件也死了，边车仍能收到卡片、回滚配置、重
 - 脱敏增加 JSON 键值、JWT、URL 凭据与更多路径形式。
 - 云端增加可重复执行的 schema 迁移。
 - 本地诊断 agent 选用 Pi 1.8.0，Node.js 要求提升至 `>=22.19.0`。
+- 真实插件钩子、云端业务 API、响应式控制台与四条修复 runbook 已完成。
+- 渠道、配置、技能、子 agent 四场景完成真实环境闭环，见验收记录。
 - 控制台统一为全功能响应式 Web（桌面/平板/手机）+ 极简确认深链。
 - 增加 19 个回归测试和 GitHub Actions。

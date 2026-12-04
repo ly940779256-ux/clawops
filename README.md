@@ -28,36 +28,39 @@ cloud-server 4100            检测、状态机、病例库、规则蒸馏、审
 插件住在 Gateway 进程里，Gateway 死掉它也会死。边车是独立进程，所以
 “Gateway 起不来”这类故障仍然可修——这是 v2 架构存在的理由。
 
-## 赛前基础已就绪（契约 v2）
+## 当前实现状态
 
-| 赛前准备项 | 状态 |
+| 能力 | 状态 |
 |---|---|
 | 共享契约 v2（事件、指纹、命令、状态机、动作、病例、规则） | 完成 |
 | 契约模拟器（全部 API + 命令通道 + 病例库 + 规则蒸馏 + 4 场景） | 完成并验收 |
-| 边车骨架（守护环、心跳、探针、轮询、ack、FIFO outbox、快照、模板诊断） | 完成，真实跑通检测与诊断 |
-| Pi 本地诊断 agent 骨架（空工具、模型目录、护栏） | 完成，真实模型调用待 T06 |
-| 回归测试与 CI（outbox、状态机、租约、脱敏、迁移） | 19 个测试通过，GitHub Actions 已配置 |
-| 插件薄转发层 | 完成，真实钩子注册待 T04 |
-| OpenClaw 隔离环境包（固定版本、插件挂载、4 个故障开关） | 完成 |
-| 5 类人话诊断模板 | 完成 |
-| 90 秒 / 30 秒演示脚本、海报、架构图、README | 完成 |
-| 云端 Docker 兜底骨架 | 完成，两个容器已实际构建并通过 healthy 检查 |
+| 插件真实钩子（工具、子 agent、模型、渠道） | 完成，6 类钩子 |
+| 边车（守护环、探针、渠道探测、ack、FIFO outbox、快照） | 完成 |
+| Pi 本地诊断（真实 DeepSeek + 模板降级） | 完成 |
+| 四条修复 runbook 与自检 | 完成 |
+| 云端业务 API（SQLite、状态机、租约、病例、规则、审计） | 完成 |
+| 响应式控制台与极简确认深链 | 完成，桌面/平板/手机实测 |
+| 单元/集成测试与 CI | 45+ 测试，控制台 18 测试，GitHub Actions |
+| 真实故障接线 | 渠道、配置、技能、子 agent 四场景完成 |
+| OpenClaw 隔离环境包、测试镜像、Docker 兜底 | 完成 |
 
-现场主线 T03–T18 尚未实现：真实钩子采集、边车故障判定、本地 AI 诊断、
-修复 runbook、云端业务 API、控制台页面和真实 OpenClaw 故障接线不在本次赛前
-准备范围内。
+真实链路已经是：正式插件 → 边车 → 真实云端 → 控制台确认 → 边车修复。
+模拟器仍用于离线演示与契约回归。场景验收细节见
+[验收记录](docs/验收记录-2026-12-04.md)。
 
 ## 目录
 
 ```text
-apps/agent-plugin       OpenClaw 伴侣插件：钩子转发薄层
-apps/sidecar            用户端守护进程：诊断、修复、自检、快照
-apps/cloud-server       云端骨架（健康检查 + 契约 v2 SQLite schema）
-packages/contract       三端共享契约、故障指纹、模板与示例数据
+apps/agent-plugin       OpenClaw 伴侣插件：真实钩子转发
+apps/sidecar            用户端守护进程：诊断、修复、自检、快照、渠道探测
+apps/cloud-server       云端业务 API 与 SQLite
+apps/console            响应式控制台与极简确认深链
+packages/contract       三端共享契约、故障指纹、模板与校验
 tools/mock-server       完整契约模拟器
+tools/e2e               真实 OpenClaw 故障演练
 tools/env               隔离 OpenClaw 环境与故障开关
-tools/fixtures          可复现故障测试镜像
-docs                    主手册、ADR、架构图、演示脚本、诊断文案例
+tools/fixtures          可复现故障测试镜像与测试插件
+docs                    主手册、ADR、架构图、演示脚本、验收记录
 ```
 
 ## 快速启动
@@ -71,22 +74,23 @@ npm test
 npm run dev:mock
 ```
 
-另开一个终端启动隔离实例：
+另开终端启动真实云端和控制台：
+
+```powershell
+npm run dev:cloud      # 4100
+npm run dev:console    # 5173
+```
+
+再启动隔离实例。插件会自动拉起边车，并把云端地址传给它：
 
 ```powershell
 .\tools\env\up.ps1 -Reset
 ```
 
-可选：启动真实边车，验证“探针 → 上报 → 诊断”链路：
-
-```powershell
-$env:CLAWOPS_GATEWAY_URL = "http://127.0.0.1:18790"
-npm run dev:sidecar
-```
-
 启动后：
 
-- 模拟器：http://127.0.0.1:4200
+- 控制台：http://127.0.0.1:5173
+- 真实云端：http://127.0.0.1:4100
 - 隔离 OpenClaw：http://127.0.0.1:18790
 - 边车：http://127.0.0.1:18791/health
 - 独立配置：`tools/env/runtime/state/openclaw.json`
@@ -96,15 +100,19 @@ npm run dev:sidecar
 ### 触发演示场景
 
 ```powershell
-.\tools\env\inject.ps1 1   # 渠道掉线
-.\tools\env\inject.ps1 2   # 配置改坏 / Gateway 失联
-.\tools\env\inject.ps1 3   # 技能崩溃循环
-.\tools\env\inject.ps1 4   # 子 agent 卡死
+.\tools\env\inject.ps1 1   # 模拟渠道掉线
+.\tools\env\inject.ps1 2   # 模拟配置改坏 / Gateway 失联
+.\tools\env\inject.ps1 3   # 模拟技能崩溃循环
+.\tools\env\inject.ps1 4   # 模拟子 agent 卡死
 ```
 
-场景约 1.2 秒后进入待确认，卡片带历史病例证据；确认后约 1.5 秒完成修复与自检，
-并把本次修复写入病例库。赛前阶段开关驱动的是完整模拟器流程，真实 OpenClaw
-故障接线属于 T13–T16。
+这些开关驱动模拟器闭环。真实 OpenClaw 故障用：
+
+```bash
+node tools/e2e/run.mjs all --cloud-url http://127.0.0.1:4100 --require-cloud
+```
+
+场景与验收结果见 [验收记录](docs/验收记录-2026-12-04.md)。
 
 ## 契约模拟器 API
 
@@ -130,9 +138,11 @@ npm run dev:sidecar
 ## 其他命令
 
 ```powershell
-npm run dev:cloud      # 云端骨架，4100
-npm run dev:sidecar    # 边车，18791
+npm run dev:cloud           # 真实云端，4100
+npm run dev:console         # 控制台，5173
+npm run dev:sidecar         # 手动启动边车（插件也会自动拉起）
 npm run typecheck
+npm test
 ```
 
 ## Docker 兜底
@@ -155,10 +165,8 @@ docker compose down
 
 没有 `gh` 时，使用具备 `read:packages` 权限的 GitHub PAT 登录 GHCR。
 
-> **镜像状态：** `cloud-server:latest` 与 `mock-server:latest` 已按契约 v2 重新构建并
-> 推送（manifest `sha256:45bbf416dd4696a4a380dc4681b835dec8fdbd9b4285414de2cf169de8d9c657`），
-> 首启建表包含 `cases` 与 `rules`。云端骨架当前只暴露 `/health`，业务 API 属于
-> T08–T11。
+云端镜像已包含完整业务 API；当前 manifest 为
+`sha256:6fbbe47d078bbaf41890a7806c0997d6a2349464dcccfc24bce1511842c39735`。
 
 ## 异常 OpenClaw 测试镜像
 
