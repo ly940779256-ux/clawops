@@ -187,7 +187,7 @@ export const DEMO_SCENARIOS: Record<
     },
     repairDetail: "daily-report 已停用，60 秒内无新增失败",
     verification: [
-      { name: "技能已禁用", detail: "plugins.entries.daily-report.enabled=false" },
+      { name: "技能已禁用", detail: "skills.entries.daily-report.enabled=false" },
       { name: "失败计数归零", detail: "窗口内新增失败 0 次" },
     ],
   },

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { DEMO_SCENARIOS } from "@clawops/contract";
 
 process.env.CLAWOPS_DIAGNOSE_LEASE_SEC = "1";
 process.env.CLAWOPS_REPAIR_LEASE_SEC = "1";
@@ -236,6 +237,13 @@ test("expired commands are redelivered and eventually fail the task", async () =
   const task = (await api(`/api/tasks/${taskId}`)).body;
   assert.equal(task.status, "failed");
   assert.ok(task.audits.some((audit: { kind: string }) => audit.kind === "redrive"));
+});
+
+test("scenario 3 verification uses the sidecar skill config namespace", () => {
+  const check = DEMO_SCENARIOS["3"].verification.find(
+    (entry) => entry.name === "技能已禁用",
+  );
+  assert.equal(check?.detail, "skills.entries.daily-report.enabled=false");
 });
 
 test("invalid usage data is rejected without reaching the usage handler", async () => {
