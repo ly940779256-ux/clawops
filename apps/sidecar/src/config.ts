@@ -35,7 +35,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): SidecarConfig 
       env.CLAWOPS_STATE_DIR ?? resolve(home, ".clawops", "sidecar"),
     ),
     openclawConfigPath: resolve(
-      env.CLAWOPS_OPENCLAW_CONFIG ?? resolve(home, ".openclaw", "openclaw.json"),
+      env.CLAWOPS_OPENCLAW_CONFIG ??
+        env.OPENCLAW_CONFIG_PATH ??
+        resolve(home, ".openclaw", "openclaw.json"),
     ),
     heartbeatMs: positiveNumber(env.CLAWOPS_HEARTBEAT_MS, 10_000),
     probeMs: positiveNumber(env.CLAWOPS_PROBE_MS, 5_000),

@@ -2,6 +2,7 @@
 param(
   [int]$Port = 18790,
   [string]$SidecarUrl = "http://127.0.0.1:18791",
+  [string]$CloudUrl = "http://127.0.0.1:4100",
   [string]$InstanceId = "demo-01",
   [switch]$Reset
 )
@@ -62,6 +63,8 @@ $pluginPatch = @{
         enabled = $true
         config = @{
           sidecarUrl = $SidecarUrl
+          sidecarEntry = (Join-Path $repoRoot "apps\sidecar\src\index.ts")
+          cloudUrl = $CloudUrl
           instanceId = $InstanceId
           reportEnabled = $true
         }
@@ -84,6 +87,7 @@ Write-Host "[clawops] Environment ready"
 Write-Host "  Gateway : http://127.0.0.1:$Port/"
 Write-Host "  Instance: $InstanceId"
 Write-Host "  Sidecar : $SidecarUrl"
+Write-Host "  Cloud   : $CloudUrl"
 Write-Host "  Config  : $configPath"
 Write-Host "  Stop    : Ctrl+C"
 Write-Host ""

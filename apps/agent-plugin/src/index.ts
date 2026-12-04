@@ -1,8 +1,11 @@
 import { spawn } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { closeSync, mkdirSync, openSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 
 interface ClawOpsPluginConfig {
   sidecarUrl?: string;
+  sidecarEntry?: string;
   cloudUrl?: string;
   instanceId?: string;
   reportEnabled?: boolean;
@@ -181,12 +184,19 @@ function ensureSidecar(api: OpenClawPluginApi): void {
       if (!response.ok) throw new Error("sidecar unavailable");
     })
     .catch(() => {
-      const entry = fileURLToPath(
-        new URL("../../sidecar/src/index.ts", import.meta.url),
-      );
-      const child = spawn(process.execPath, [entry], {
+      if (!config.sidecarEntry) {
+        api.logger?.warn?.(
+          "[clawops] sidecar is not running and sidecarEntry is not configured",
+        );
+        return;
+      }
+      const logDir = join(homedir(), ".clawops", "sidecar");
+      mkdirSync(logDir, { recursive: true });
+      const log = openSync(join(logDir, "spawn.log"), "a");
+      const nodeBinary = process.env.CLAWOPS_NODE_BIN ?? "node";
+      const child = spawn(nodeBinary, [config.sidecarEntry], {
         detached: true,
-        stdio: "ignore",
+        stdio: ["ignore", log, log],
         windowsHide: true,
         env: {
           ...process.env,
@@ -194,6 +204,10 @@ function ensureSidecar(api: OpenClawPluginApi): void {
           CLAWOPS_CLOUD_URL: config.cloudUrl ?? "http://127.0.0.1:4100",
           CLAWOPS_INSTANCE_ID: config.instanceId ?? "demo-01",
         },
+      });
+      closeSync(log);
+      child.once("error", (error) => {
+        api.logger?.warn?.(`[clawops] sidecar spawn failed: ${error.message}`);
       });
       child.unref();
       api.logger?.info?.(`[clawops] sidecar started in detached mode (pid ${child.pid})`);

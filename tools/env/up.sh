@@ -19,6 +19,7 @@ WORKSPACE_DIR="$RUNTIME_DIR/workspace"
 PLUGIN_DIR="$REPO_ROOT/apps/agent-plugin"
 PORT="${CLAWOPS_GATEWAY_PORT:-18790}"
 SIDECAR_URL="${CLAWOPS_SIDECAR_URL:-http://127.0.0.1:18791}"
+CLOUD_URL="${CLAWOPS_CLOUD_URL:-http://127.0.0.1:4100}"
 INSTANCE_ID="${CLAWOPS_INSTANCE_ID:-demo-01}"
 EXPECTED_VERSION="2026.12.1"
 RESET=0
@@ -64,7 +65,7 @@ if ! openclaw plugins inspect clawops-agent --json >/dev/null 2>&1; then
   openclaw plugins install --link "$PLUGIN_DIR" --force --accept-capabilities
 fi
 
-printf '%s' "{\"plugins\":{\"entries\":{\"clawops-agent\":{\"enabled\":true,\"config\":{\"sidecarUrl\":\"$SIDECAR_URL\",\"instanceId\":\"$INSTANCE_ID\",\"reportEnabled\":true},\"hooks\":{\"allowConversationAccess\":true}}}}}" |
+printf '%s' "{\"plugins\":{\"entries\":{\"clawops-agent\":{\"enabled\":true,\"config\":{\"sidecarUrl\":\"$SIDECAR_URL\",\"sidecarEntry\":\"$REPO_ROOT/apps/sidecar/src/index.ts\",\"cloudUrl\":\"$CLOUD_URL\",\"instanceId\":\"$INSTANCE_ID\",\"reportEnabled\":true},\"hooks\":{\"allowConversationAccess\":true}}}}}" |
   openclaw config patch --stdin
 
 openclaw plugins inspect clawops-agent --runtime --json >/dev/null
