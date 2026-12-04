@@ -25,11 +25,12 @@ import {
   markChannelConfigHealthy,
   probeGateway,
   snapshotConfig,
+  writeLastGoodConfig,
 } from "./guardian.ts";
 import { OperationalMonitor } from "./operational.ts";
 import { SystemProbe } from "./system-probes.ts";
 import { estimatedCostUsd } from "./pricing.ts";
-import { redactEvidence, sanitize } from "./redact.ts";
+import { redactEvidence, sanitize, sanitizeAttributes } from "./redact.ts";
 import { executeRepair } from "./repair.ts";
 import { Uplink } from "./transport.ts";
 
@@ -77,7 +78,7 @@ async function sendGuardian(
     severity: "info",
     source: "sidecar",
     type: "guardian",
-    payload: { stage, detail, attributes },
+    payload: { stage, detail: sanitize(detail), attributes: sanitizeAttributes(attributes) },
   };
   await uplink.post(event);
 }
@@ -124,6 +125,7 @@ async function reportFault(candidate: FaultCandidate): Promise<void> {
     },
     payload: {
       ...candidate.payload,
+      attributes: sanitizeAttributes(candidate.payload.attributes),
       evidence: redactEvidence(candidate.payload.evidence),
     },
   };
@@ -143,7 +145,7 @@ async function reportRecovery(candidate: RecoveryCandidate): Promise<void> {
     payload: {
       fingerprint: candidate.fingerprint,
       detail: sanitize(candidate.detail),
-      attributes: candidate.attributes,
+      attributes: sanitizeAttributes(candidate.attributes),
     },
   };
   await uplink.post(event);
@@ -243,6 +245,7 @@ async function probeChannelHealth(): Promise<void> {
         markBadChannelConfig(config);
       } else {
         markChannelConfigHealthy(config);
+        writeLastGoodConfig(config);
       }
     }
   } catch (error) {

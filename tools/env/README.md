@@ -1,46 +1,61 @@
 # OpenClaw demo environment
 
-This pack starts an isolated OpenClaw instance on `127.0.0.1:18790`. It never
+The pack starts an isolated OpenClaw Gateway on `127.0.0.1:18790`. It never
 uses the operator's default `~/.openclaw` state and does not install a Gateway
 service.
 
-Prerequisite: OpenClaw `2026.12.1`, Node.js 20 or newer, and the mock server
-running on port 4200.
+Prerequisites: OpenClaw `2026.12.1` and Node.js >= 22.19.
+
+## Real cloud mode
 
 ```powershell
-npm run dev:mock
-.\tools\env\up.ps1
+npm run dev:cloud
+.\tools\env\up.ps1 -Reset
 ```
 
-```bash
-npm run dev:mock
-./tools/env/up.sh
-```
-
-On first run the scripts create an isolated workspace, install the local
-`clawops-agent` plugin, and point it at the sidecar:
+The real cloud listens on `4100`. On first run the scripts create an isolated
+workspace, install the local `clawops-agent` plugin and configure:
 
 - `sidecarUrl = http://127.0.0.1:18791`
+- `cloudUrl = http://127.0.0.1:4100`
+- `sidecarEntry` = the absolute `apps/sidecar/src/index.ts` path in this repo
 - `instanceId = demo-01`
-- conversation access enabled for the collector work in T04
+- conversation access enabled for collector hooks
 
-The plugin only forwards hooks to the sidecar. It has no cloud URL and no model
-key.
+The plugin starts the sidecar in detached mode when `/health` is unavailable.
+The child inherits the isolated `OPENCLAW_*` environment and writes
+`~/.clawops/sidecar/spawn.log`. You can also start it manually with
+`npm run dev:sidecar`.
 
-Start the sidecar in a third terminal when you want the real guardian loop:
+The console is a separate process:
 
 ```powershell
-$env:CLAWOPS_GATEWAY_URL = "http://127.0.0.1:18790"
-$env:CLAWOPS_CLOUD_URL = "http://127.0.0.1:4200"
-npm run dev:sidecar
+npm run dev:console
 ```
 
-Use `-Reset` on PowerShell or `--reset` on Bash to discard the isolated runtime
-and rebuild it.
+Open `http://127.0.0.1:5173` for the responsive console.
 
-## Fault switches
+## Offline mock mode
 
-The pre-event mock loop accepts four switches:
+Use the simulator instead of the real cloud:
+
+```powershell
+npm run dev:mock
+.\tools\env\up.ps1 -CloudUrl http://127.0.0.1:4200
+```
+
+The mock server listens on `4200`. The same sidecar command channel, case
+library and rule distillation are available offline. The four `inject.ps1`
+scenarios are simulated, not real OpenClaw faults. For real fault drills use
+`tools/e2e`.
+
+## Reset
+
+`-Reset` on PowerShell and `--reset` on Bash discard the isolated runtime and
+rebuild it. On Windows the PowerShell script uses `rd /s /q` to remove deeply
+nested plugin capture directories that `Remove-Item -Recurse` cannot delete.
+
+Fault switches:
 
 ```powershell
 .\tools\env\inject.ps1 1
@@ -53,8 +68,6 @@ The pre-event mock loop accepts four switches:
 ./tools/env/inject.sh 1
 ```
 
-These switches drive the full simulator state machine, including the sidecar
-command channel, case library and rule distillation. They do not mutate the
-real OpenClaw process yet; live fault wiring belongs to T13-T16 and T03-T07.
-Scenario 2 is currently simulated in the same flow, not written into the
-isolated config.
+These switches only drive the full simulator state machine. They do not mutate
+the real OpenClaw process. Real fault wiring and confirmation are exercised by
+`tools/e2e/run.mjs`.

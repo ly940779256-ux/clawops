@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { redactEvidence, sanitize } from "./redact.ts";
+import { redactEvidence, sanitize, sanitizeAttributes } from "./redact.ts";
 
 const syntheticSecret = "synthetic-secret-value-123456";
 
@@ -44,6 +44,17 @@ test("redacts local paths on supported platforms", () => {
   assert.equal(sanitize("C:/Users/alice/openclaw.json"), "[path]");
   assert.equal(sanitize("/home/alice/openclaw.json"), "[path]");
   assert.equal(sanitize("/root/openclaw.json"), "[path]");
+});
+
+test("attributes are sanitized without changing numeric counters", () => {
+  const attributes = sanitizeAttributes({
+    config_path: "/home/alice/openclaw.json",
+    secret: "sk-abcdef1234567890",
+    fail_count: 6,
+  });
+  assert.equal(attributes.config_path, "[path]");
+  assert.equal(attributes.secret, "[redacted]");
+  assert.equal(attributes.fail_count, 6);
 });
 
 test("bounds evidence size and line length", () => {

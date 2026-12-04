@@ -5,6 +5,7 @@ import {
   ACTION_LABEL,
   ACTIVE_TASK_STATUSES,
   isDiagnosisCard,
+  FAULT_KINDS,
   KIND_LABEL,
   RULE_PROMOTION,
   TERMINAL_TASK_STATUSES,
@@ -970,7 +971,9 @@ export class CloudStore {
         const expired =
           task.diagnose_deadline_ts !== null &&
           this.now() >= Number(task.diagnose_deadline_ts);
-        if (task.diagnose_dispatched && !expired) continue;
+        if (task.diagnose_dispatched && task.diagnose_deadline_ts !== null && !expired) {
+          continue;
+        }
         if (expired) {
           if (Number(task.diagnose_attempts) >= this.maxAttempts) {
             this.failStalledTask(task, "diagnose");
@@ -1033,7 +1036,9 @@ export class CloudStore {
         const expired =
           task.repair_deadline_ts !== null &&
           this.now() >= Number(task.repair_deadline_ts);
-        if (task.repair_dispatched && !expired) continue;
+        if (task.repair_dispatched && task.repair_deadline_ts !== null && !expired) {
+          continue;
+        }
         if (expired) {
           if (Number(task.repair_attempts) >= this.maxAttempts) {
             this.failStalledTask(task, "repair");
@@ -1208,9 +1213,12 @@ export class CloudStore {
       "SELECT signature_json FROM cases WHERE fingerprint = ? LIMIT 1",
       fingerprint,
     );
+    const prefix = fingerprint.split(":")[0] ?? "";
     const kind = signature
       ? parseJson<FaultSignature>(signature.signature_json, {} as FaultSignature).kind
-      : null;
+      : FAULT_KINDS.includes(prefix as FaultKind)
+        ? (prefix as FaultKind)
+        : null;
     let rule: unknown = null;
     if (kind) {
       rule =

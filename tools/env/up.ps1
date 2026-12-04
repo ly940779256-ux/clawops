@@ -36,7 +36,14 @@ if ($version -notmatch [Regex]::Escape($expectedVersion)) {
 }
 
 if ($Reset -and (Test-Path $runtimeDir)) {
-  Remove-Item -LiteralPath $runtimeDir -Recurse -Force
+  if ($env:OS -eq "Windows_NT") {
+    & cmd.exe /c "rd /s /q `"$runtimeDir`""
+    if ($LASTEXITCODE -ne 0) {
+      throw "Failed to remove $runtimeDir (exit $LASTEXITCODE)"
+    }
+  } else {
+    Remove-Item -LiteralPath $runtimeDir -Recurse -Force
+  }
 }
 New-Item -ItemType Directory -Force -Path $stateDir, $workspaceDir | Out-Null
 

@@ -224,6 +224,17 @@ test("ownership and expired confirmations are enforced", () => {
   assert.equal(task.status, "cancelled");
 });
 
+test("similar derives fault kind from fingerprint prefix when no case exists", () => {
+  const { store, db } = fixture();
+  db.prepare(
+    `INSERT INTO rules (rule_id, kind, fingerprint, action, stage, sample_size, success_rate, created_ts, promoted_ts, note)
+     VALUES ('generic-down', 'gateway_down', NULL, 'rollback_config', 'active', 0, NULL, 1, 1, 'manual')`,
+  ).run();
+  const result = store.similar("gateway_down:gateway:process-exit", 5) as any;
+  assert.equal(result.coach.sample_size, 0);
+  assert.equal(result.rule.rule_id, "generic-down");
+});
+
 test("event sequence is deduplicated per boot", () => {
   const { store } = fixture();
   const event = heartbeat("i-5");

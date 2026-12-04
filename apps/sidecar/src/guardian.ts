@@ -105,6 +105,23 @@ export function markChannelConfigHealthy(config: SidecarConfig): void {
   }
 }
 
+export function lastGoodConfigPath(config: SidecarConfig): string | null {
+  const path = resolve(config.stateDir, "last-good.json");
+  if (!existsSync(path)) return null;
+  try {
+    JSON.parse(readFileSync(path, "utf8"));
+    return path;
+  } catch {
+    return null;
+  }
+}
+
+export function writeLastGoodConfig(config: SidecarConfig): void {
+  if (!inspectOpenClawConfig(config).valid) return;
+  const target = resolve(config.stateDir, "last-good.json");
+  copyFileSync(config.openclawConfigPath, target);
+}
+
 export function latestUsableSnapshot(config: SidecarConfig): string | null {
   const directory = snapshotDir(config);
   if (!existsSync(directory)) return null;

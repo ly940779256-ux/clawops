@@ -920,7 +920,9 @@ function failStalledTask(task: TaskRecord, phase: "diagnose" | "repair"): void {
 function nextDiagnoseCommand(task: TaskRecord): Command | null {
   if (task.status !== "diagnosing") return null;
   const expired = commandExpired(task.diagnose_deadline_ts);
-  if (task.diagnose_dispatched && !expired) return null;
+  if (task.diagnose_dispatched && task.diagnose_deadline_ts !== null && !expired) {
+    return null;
+  }
 
   if (expired) {
     if (task.diagnose_attempts >= COMMAND_ATTEMPT_LIMIT) {
@@ -956,7 +958,9 @@ function nextDiagnoseCommand(task: TaskRecord): Command | null {
 function nextRepairCommand(task: TaskRecord): Command | null {
   if (task.status !== "executing" || !task.card) return null;
   const expired = commandExpired(task.repair_deadline_ts);
-  if (task.repair_dispatched && !expired) return null;
+  if (task.repair_dispatched && task.repair_deadline_ts !== null && !expired) {
+    return null;
+  }
 
   if (expired) {
     if (task.repair_attempts >= COMMAND_ATTEMPT_LIMIT) {

@@ -29,6 +29,16 @@ export function sanitize(line: string, maxLength = MAX_EVIDENCE_LENGTH): string 
   return value.length > maxLength ? `${value.slice(0, maxLength)}…` : value;
 }
 
+export function sanitizeAttributes(
+  attributes: Record<string, string | number>,
+): Record<string, string | number> {
+  const result: Record<string, string | number> = {};
+  for (const [key, value] of Object.entries(attributes)) {
+    result[key] = typeof value === "string" ? sanitize(value) : value;
+  }
+  return result;
+}
+
 export function redactEvidence(
   lines: readonly string[],
   limit = 5,

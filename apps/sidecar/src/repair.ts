@@ -7,6 +7,7 @@ import type { SidecarConfig } from "./config.ts";
 import { probeChannels } from "./channels.ts";
 import {
   inspectOpenClawConfig,
+  lastGoodConfigPath,
   latestUsableSnapshot,
   probeGateway,
   restoreSnapshot,
@@ -114,7 +115,8 @@ async function reconnectChannel(
   const checks: VerificationCheck[] = [];
   let gatewayOk = await ensureGateway(config);
 
-  const snapshot = latestUsableSnapshot(config);
+  const snapshot =
+    lastGoodConfigPath(config) ?? latestUsableSnapshot(config);
   if (snapshot) {
     try {
       restoreSnapshot(config, snapshot);
