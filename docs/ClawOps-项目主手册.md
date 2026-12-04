@@ -7,9 +7,30 @@
 > 版本：2026-12-03 · 契约 v2 · 赛前准备版
 >
 > 架构决策见 [ADR 0001](decisions/0001-sidecar-guardian-and-case-library.md)。
+> 本文是团队接手项目时的单一入口。原始输入完整保存在
+> [`docs/source`](source/)，用于追溯措辞和评审依据。
 
-本文是团队接手项目时的单一入口。原始输入仍完整保存在 [`docs/source`](source/)，
-用于追溯措辞和评审依据。
+---
+
+## 目录
+
+0. [先读这里](#0-先读这里)
+1. [产品与用户价值](#1-产品与用户价值)
+2. [架构](#2-架构)
+3. [契约 v2](#3-契约-v2)
+4. [云端设计](#4-云端设计)
+5. [边车](#5-边车)
+6. [插件](#6-插件)
+7. [控制台与确认页](#7-控制台与确认页)
+8. [模拟器与环境包](#8-模拟器与环境包)
+9. [24 小时黑客松执行](#9-24-小时黑客松执行)
+10. [赛前准备验收](#10-赛前准备验收)
+11. [演示方法](#11-演示方法)
+12. [协作与交付](#12-协作与交付)
+13. [非目标](#13-非目标)
+14. [附录](#14-附录)
+
+---
 
 ## 0. 先读这里
 
@@ -21,53 +42,81 @@
 
 ### 0.2 三条不可违反的边界
 
-1. **实例、日志原文和模型 Key 留在用户端。** 云端只接收脱敏后的指纹、证据摘要
-   与结果，不调用用户模型，不保存聊天原文。
-2. **修复必须先确认。** 检测、诊断、检索可以自动进行；有副作用的动作必须由
-   用户确认，边车只执行被确认的指令。
-3. **不修改 OpenClaw 源码。** 插件与边车通过官方插件钩子、Gateway 协议和
-   文件系统只读观察接入。
+1. **实例、日志原文和模型 Key 留在用户端。**
+   云端只接收脱敏后的指纹、证据摘要与结果，不调用用户模型，不保存聊天原文。
+2. **修复必须先确认。**
+   检测、诊断、检索可以自动进行；有副作用的动作必须由用户确认，边车只执行
+   被确认的指令。
+3. **不修改 OpenClaw 源码。**
+   插件与边车通过官方插件钩子、Gateway 协议和文件系统只读观察接入。
+
+任何设计、演示或临时脚本违反其中一条，都按缺陷处理，不按“特殊情况”处理。
 
 ### 0.3 当前阶段
 
 赛前工程底座已完成并整体升级到契约 v2，现场任务 T03–T18 尚未开工：
 
-- 共享契约 v2、故障指纹、命令通道、病例与规则类型已完成。
-- 模拟器已实现完整新闭环：检测 → 边车诊断（含历史病例证据）→ 确认 →
-  边车执行 → 自检 → 病例入库 → 规则蒸馏，四场景验收通过。
-- 边车骨架已可运行：守护环、心跳、Gateway 探针、命令轮询、ack、outbox、
-  模板诊断与检索证据、配置快照；修复执行器是 T07 的挂载点。
-- 插件已降级为薄转发层；真实钩子注册属于 T04。
-- 云端只有 schema v2 和 `/health`，业务 API 属于 T08–T11。
-- 控制台、真实采集、真实修复和真实故障接线属于现场任务。
+| 部分 | 状态 |
+|---|---|
+| 共享契约 v2（事件、指纹、命令、状态机、病例、规则） | 完成 |
+| 契约模拟器（全部 API、命令通道、病例库、规则蒸馏、四场景） | 完成并验收 |
+| 边车骨架（守护环、心跳、探针、轮询、ack、outbox、快照、模板诊断） | 完成，真实跑通检测与诊断 |
+| 插件薄转发层 | 完成，真实钩子注册待 T04 |
+| 云端骨架 | 仅 `/health` 与 schema v2，业务 API 待 T08–T11 |
+| 控制台 | 未实现，待 T12 |
+| 隔离环境包、测试镜像、Docker 兜底 | 完成，镜像已按 v2 重建并推送 |
+| 真实故障接线 | 未开始，属于 T13–T16 |
+
+**当前可演示的是模拟器闭环与“真实边车 + 模拟云端”的检测链路**，不是完整真实
+链路。演示话术不得把两者混为一谈。
+
+### 0.4 快速导航
+
+| 我想… | 看 |
+|---|---|
+| 知道某个故障是怎么被发现的 | [4.2 故障检测矩阵](#42-故障检测矩阵) |
+| 改一个事件字段或接口 | [3. 契约 v2](#3-契约-v2)，改完同步模拟器 |
+| 跑起来看效果 | [8.1 模拟器](#81-契约模拟器)、[8.2 隔离环境](#82-隔离-openclaw-环境) |
+| 知道边车到底做什么 | [5. 边车](#5-边车) |
+| 排查“任务卡住/事件丢失” | [5.10 边车故障排查](#510-边车故障排查)、[14.4 常见问题](#144-常见问题-faq) |
+| 现场领任务 | [9.2 任务表](#92-现场任务) |
+| 演示前检查 | [11.4 演示前检查](#114-演示前检查) |
+| 知道哪些是模拟的 | [4.5 实现状态矩阵](#45-实现状态矩阵) |
+
+---
 
 ## 1. 产品与用户价值
 
 ### 1.1 典型问题
 
-OpenClaw 的故障往往长这样：
+OpenClaw 的故障往往长这样，括号里是当前设计能否发现：
 
-- API Key 过期或配置改坏，Gateway 起不来。
-- 飞书、Telegram 等渠道授权失效，消息不再收发。
-- cron 静默失败，用户以为任务还在运行。
-- skill 连续报错，拖慢其他任务。
-- 子 agent 卡死，持续消耗模型额度。
+| 用户看到的现象 | 真实原因 | 能否检测（v2） | 对应 `kind` |
+|---|---|---|---|
+| 龙虾不回消息了 | 飞书/Telegram 授权过期 | 设计支持，真实采集待 T05 | `channel` |
+| 龙虾启动不了 | 配置被改坏 | 设计支持，真实解析待 T05 | `config` |
+| 什么都没了 | Gateway 进程退出了 | **已实现**（边车探针） | `gateway_down` |
+| 任务越跑越慢 | 某个 skill 反复失败 | 设计支持，真实计数待 T05 | `skill_loop` |
+| 额度莫名其妙没了 | 子 agent 卡死空转 | 设计支持，真实生命周期待 T05 | `subagent` |
+| 定时任务没跑 | cron 静默失败 | **未覆盖**（见 4.2.6） | — |
+| 账单突然变高 | 模型调用异常 | **未覆盖**（见 4.2.7） | — |
 
-OpenClaw 已有 `doctor`、日志和健康检查，但它们面向能看懂技术细节的人。
-普通用户缺的不是更多日志，而是“出了什么事、影响是什么、点一下能不能修好”。
+前五类是 MVP 范围内的五类故障，后两类明确不做，写进非目标。
 
 ### 1.2 产品闭环
 
 ```text
-OpenClaw 故障
-  → 边车采集、脱敏、判定指纹
-  → 云端检测、建任务
-  → 边车拉取诊断指令，检索历史病例，生成人话卡片
-  → 手机/控制台让用户确认
-  → 边车执行修复并自检
-  → repair_result 入库为病例；命中阈值时蒸馏出规则
-  → 下次同类故障的卡片更准、置信度更高
+① OpenClaw 故障
+② 边车采集、脱敏、判定指纹
+③ 云端检测、建任务
+④ 边车拉取诊断指令，检索历史病例，生成人话卡片
+⑤ 手机/控制台让用户确认
+⑥ 边车执行修复并自检
+⑦ repair_result 入库为病例；命中阈值时蒸馏出规则
+⑧ 下次同类故障的卡片更准、置信度更高
 ```
+
+用户视角只有三步：**它告诉我出了什么事 → 我点确认 → 它修好了并留了记录**。
 
 ### 1.3 差异化
 
@@ -78,6 +127,11 @@ OpenClaw 故障
 | 自愈脚本 | 自动重启、自动修复 | 缺少用户授权、跨端控制与可解释审计 |
 | 本项目 | 独立边车守护 + 人话诊断 + 确认 + 修复自检 + 病例自进化 | 24 小时黑客松 MVP，不追求完整生产化 |
 
+真正的差异点有两个，演示时必须讲出来：
+
+1. **修复器不在被修的进程里。** Gateway 死了，边车还活着，所以场景 2 能修。
+2. **每次修复都让系统变聪明。** 病例库与规则蒸馏让第 38 次故障比第 1 次更快更准。
+
 ### 1.4 市场背景摘要
 
 产品调研覆盖了 OpenClaw Cloud、Kimi Claw、百度 DuClaw、MyClaw.ai、KiloClaw
@@ -85,155 +139,355 @@ OpenClaw 故障
 结论是：基础设施托管和监控面板已有供给，但“面向普通用户、经过确认的修复闭环”
 仍是明确空白。完整市场信息见产品调研原始文档。
 
+---
+
 ## 2. 架构
 
-### 2.1 三端一进程
+### 2.1 全貌
 
 ```text
-用户机器                                    云端
-┌──────────────────────────────┐            ┌────────────────────────┐
-│ OpenClaw Gateway  18790      │            │ cloud-server  4100     │
-│   └ clawops-agent 插件        │            │  检测 / 任务 / 病例库   │
-│        │ 钩子转发（仅本地）    │            │  规则蒸馏 / 审计        │
-│        ▼                      │  上行事件   │                        │
-│ clawops-sidecar  18791  ──────┼───────────▶│  POST /api/events      │
-│   守护环 / 采集 / 脱敏         │  长轮询     │  GET /commands/pending │
-│   本地诊断 / 修复 / 自检       │◀───────────│  POST /commands/:id/ack│
-│   快照 / outbox               │            └───────────┬────────────┘
-└──────────────────────────────┘                        │
-                                            控制台 5173 / 手机确认页
+用户机器                                          云端
+┌───────────────────────────────────┐             ┌──────────────────────────┐
+│ OpenClaw Gateway  :18790          │             │ cloud-server  :4100      │
+│   └ clawops-agent 插件             │             │  事件接入 / 检测          │
+│        │ 钩子转发（仅本地）          │             │  状态机 / 命令通道        │
+│        ▼                           │  上行事件    │  病例库 / 规则蒸馏        │
+│ clawops-sidecar  :18791            │ ──────────▶ │  审计 / 查询 API          │
+│   守护环 / 采集 / 脱敏              │  命令+ack   │                          │
+│   诊断 / 修复 / 自检 / 快照         │ ◀────────── │                          │
+└───────────────────────────────────┘             └────────────┬─────────────┘
+                                                                │
+                                                   控制台 :5173 / 手机确认页
 ```
 
-关键点：**插件只做眼睛，边车才是手和心脏。** Gateway 死掉时插件会随之消失，
-边车不会，所以它才能修复“Gateway 起不来”这一类故障。
+### 2.2 进程、端口与归属
 
-### 2.2 端口
+| 进程 | 默认端口 | 跑在哪 | 绑定 | 职责 |
+|---|---|---|---|---|
+| `cloud-server` | 4100 | 云端/Docker | 所有网卡 | 检测、状态机、病例、审计、API |
+| `console`（T12） | 5173 | 开发者机器 | 所有网卡 | 控制台与手机确认页 |
+| `mock-server` | 4200 | 本地 | 所有网卡 | 契约模拟器，替代云端 |
+| OpenClaw Gateway | 18790（环境包） / 18789（测试容器） | 用户机器 | 见环境脚本 | 龙虾本体 |
+| `clawops-agent` 插件 | 无 | Gateway 进程内 | — | 钩子转发 |
+| `clawops-sidecar` | 18791 | 用户机器 | **仅 127.0.0.1** | 守护、采集、诊断、修复 |
 
-| 服务 | 端口 |
-|---|---|
-| cloud-server | 4100 |
-| console（Vite） | 5173，代理 `/api` 到 4100 |
-| mock-server | 4200 |
-| 隔离 OpenClaw 演示 Gateway | 18790 |
-| sidecar 本地接收（插件 → 边车） | 18791 |
+边车只监听回环地址：它接收的是本机插件的钩子，没有鉴权，绝不能暴露到局域网。
 
 ### 2.3 Monorepo 结构
 
 ```text
 clawops/
-├── package.json
-├── packages/contract/          # 三端共享类型、指纹、模板、示例数据
+├── package.json                 npm workspaces 根
+├── tsconfig.base.json           strict + noUncheckedIndexedAccess
+├── packages/contract/           三端共享：类型、指纹、模板、示例数据
 ├── apps/
-│   ├── agent-plugin/           # 用户端薄插件：钩子转发
-│   ├── sidecar/                # 用户端守护进程（新）
-│   ├── cloud-server/           # 云端 API 与存储
-│   └── console/                # 控制台（T12 待实现）
+│   ├── agent-plugin/            OpenClaw 插件（薄转发）
+│   ├── sidecar/                 守护进程（诊断/修复/快照/outbox）
+│   ├── cloud-server/            云端 API 与 SQLite
+│   └── console/                 T12 待创建
 ├── tools/
-│   ├── mock-server/            # 契约模拟器（完整新闭环）
-│   ├── env/                    # 隔离环境与故障开关
-│   └── fixtures/               # 可复现故障测试镜像
-├── docs/                       # 主手册、ADR、架构图、海报、演示脚本、原始资料
-├── Dockerfile
-└── docker-compose.yml
+│   ├── mock-server/             契约模拟器（完整新闭环）
+│   ├── env/                     隔离 OpenClaw 环境与故障开关
+│   └── fixtures/openclaw-test/  可复现故障测试镜像
+├── docs/
+│   ├── ClawOps-项目主手册.md    本文
+│   ├── decisions/               ADR
+│   ├── diagnosis-templates.md   诊断模板与置信度
+│   ├── demo-scripts.md          演示逐字稿
+│   └── architecture.svg         架构图
+├── Dockerfile                   云端 + 模拟器两阶段镜像
+└── docker-compose.yml           本地兜底编排
 ```
 
 ### 2.4 为什么是边车
 
-- 修复器不能住在被修复的进程里。场景 2 的 Gateway 已经退出，插件没有机会执行。
-- 模型 Key 只进边车，不进插件进程，减少被 hook 数据带出的面。
-- 诊断、修复、快照、outbox 都需要独立生命周期和独立状态目录。
-- 线程不是进程：`worker_threads` 同样随宿主退出，不能承担守护职责。
+1. **修复器不能住在被修的进程里。** 场景 2 的 Gateway 已经退出，插件没有机会执行。
+2. **模型 Key 只进边车。** 插件进程被 hook 数据包围，不应该同时持有 Key。
+3. **生命周期独立。** 诊断、修复、快照、outbox 都需要在宿主死亡后继续工作。
+4. **线程不是进程。** `worker_threads` 同样随宿主退出，不能承担守护职责。
 
-## 3. 冻结契约 v2
+目标形态是插件首次启动时以 detached 子进程拉起边车；**当前骨架需手动启动**
+（`npm run dev:sidecar`），自动拉起与看护属于 T03。
+
+### 2.5 信任边界与数据流
+
+| 数据 | 存放位置 | 是否出端 | 说明 |
+|---|---|---|---|
+| 聊天原文 | 用户机器 | **否** | 边车不读取会话内容 |
+| 日志原文 | 用户机器 | **否** | 只抽取脱敏后的摘要行 |
+| 模型 Key | 用户机器 | **否** | 只在边车与 OpenClaw 配置中 |
+| 完整配置文件 | 用户机器 | **否** | 快照只落本地磁盘 |
+| 故障指纹 | 云端 | 是 | `kind:subject:reason`，结构化 |
+| 证据摘要 | 云端 | 是 | 最多 5 条，单条 ≤200 字符，已脱敏 |
+| 诊断卡片 | 云端 | 是 | 面向用户的人话，不含原文 |
+| 修复结果与自检 | 云端 | 是 | 结构化字段 |
+| token 用量 | 云端 | 是 | 模型名、输入/输出计数、估算金额 |
+| 病例与规则 | 云端 | 是 | 上述数据的聚合 |
+
+脱敏是出端的唯一闸门，实现在 `apps/sidecar/src/redact.ts`，规则见 5.6。
+
+### 2.6 一次故障的完整时序
+
+```text
+边车                     云端                          用户
+ │                        │                             │
+ │── heartbeat ──────────▶│                             │
+ │── fault(signature) ───▶│ detect → task=diagnosing    │
+ │◀────── diagnose 命令 ──│                             │
+ │── ack ────────────────▶│                             │
+ │◀── GET /cases/similar ─│（边车发起，取历史病例）        │
+ │── diag_result ────────▶│ diagnosing → pending_confirm│
+ │                        │──── 卡片（控制台/手机）─────▶│
+ │                        │◀─────────── confirm ────────│
+ │                        │ executing → repair 命令      │
+ │◀────── repair 命令 ────│                             │
+ │── ack ────────────────▶│                             │
+ │  [快照 → 执行 → 自检]    │                             │
+ │── repair_result ──────▶│ succeeded/failed            │
+ │                        │ 写病例 → 蒸馏规则 → 审计      │
+```
+
+---
+
+## 3. 契约 v2
 
 契约是开工时三线并行的前提。事件类型、命令、状态机、API 路径和卡片字段不得
 单方面修改。确需修改时，同时更新契约包、模拟器和所有使用方，并在群里发出 diff。
 v2 与 v1 不兼容，v1 的事件类型已全部移除。
 
-### 3.1 上行事件
+代码位置：`packages/contract/src/`，`npm run typecheck` 是三端共同的最低门槛。
 
-`POST /api/events`，统一信封：
+### 3.1 事件信封
+
+`POST /api/events`
 
 ```json
 {
   "instance_id": "demo-01",
-  "boot_id": "3f6c2a1e-...",
+  "boot_id": "f93263e9-3a04-4240-8186-e3ac7082cb0e",
   "seq": 42,
   "ts": 1764444000,
-  "severity": "info | warn | critical",
-  "source": "plugin | sidecar",
-  "type": "heartbeat | fault | diag_result | repair_result | guardian | usage",
+  "severity": "warn",
+  "source": "sidecar",
+  "type": "fault",
   "payload": {}
 }
 ```
 
-`boot_id` 是边车每次重建状态目录时生成的新代际标识，`seq` 在同一代际内单调
-递增并在本地持久化。云端先按 `boot_id` 判断代际：代际变化时重置 `last_seq`，
-否则 `seq` 不大于已收到值时丢弃。这样边车重装或状态丢失后不会被误判为重复上报。
+| 字段 | 类型 | 规则 |
+|---|---|---|
+| `instance_id` | string | 非空；实例唯一标识 |
+| `boot_id` | string | 非空；边车每次重建状态目录时生成的新代际 |
+| `seq` | number | 同一 `boot_id` 内单调递增，边车持久化 |
+| `ts` | number | Unix 秒 |
+| `severity` | string | `info \| warn \| critical` |
+| `source` | string | `plugin \| sidecar` |
+| `type` | string | 六类之一，见 3.2 |
+| `payload` | object | 非数组 |
 
-各类型 payload：
+**去重与代际。** 云端按 `(instance_id, boot_id)` 判断代际：`boot_id` 变化时重置
+`last_seq`；同一代际内 `seq <= last_seq` 的事件丢弃，但接口仍返回 `200`
+（`task_id` 为 `null`），便于边车安全重试。这样边车重装或状态丢失后不会被误判为
+重复上报，也不会撞 `(instance_id, seq)` 唯一约束。
 
-| type | 字段 |
-|---|---|
-| `heartbeat` | `gateway_ok`、`plugin_connected`、`channels: {name, ok}[]`、`active_sessions`、`sidecar: {pid, version, uptime_sec, restarts, outbox_depth, last_fault_ts}` |
-| `fault` | `signature`（见 3.2）、`evidence: string[]`、`occurrences`、`window_sec`、`attributes` |
-| `diag_result` | `task_id`、`card`、`engine: "agent" \| "retrieval" \| "template"`、`evidence`、`elapsed_ms`、`model` |
-| `repair_result` | `task_id`、`action`、`ok`、`detail`、`verification`、`elapsed_ms` |
-| `guardian` | `stage`、`detail`、`attributes` |
-| `usage` | `model`、`input_tokens`、`output_tokens`、`estimated_cost_usd` |
+**校验失败**返回 `400 {"error": "..."}`，错误信息指出第一个不合法字段。
+`fault` 事件缺少合法 `signature` 也按 400 处理。
 
-`guardian.stage` 取值为 `started | gateway_down | gateway_recovered | plugin_lost | snapshot_created | gave_up | stopped`。
+### 3.2 六类事件
 
-`verification`：
+#### heartbeat（边车，每 10 秒）
 
 ```json
 {
-  "ok": true,
-  "checks": [{ "name": "Gateway 健康", "ok": true, "detail": "/healthz 返回 200" }],
   "gateway_ok": true,
+  "plugin_connected": true,
+  "channels": [{ "name": "飞书", "ok": true }],
+  "active_sessions": 1,
+  "sidecar": {
+    "pid": 24000,
+    "version": "0.2.0",
+    "uptime_sec": 3600,
+    "restarts": 1,
+    "outbox_depth": 0,
+    "last_fault_ts": 1764443000
+  }
+}
+```
+
+边车据此刷新实例在线状态与边车快照；`gateway_ok=false` 时实例判为 `critical`。
+`channels` 在 T04/T05 接入真实渠道状态前为空数组。
+
+#### fault（边车或测试驱动）
+
+```json
+{
+  "signature": {
+    "fingerprint": "channel:feishu:token-expired",
+    "kind": "channel",
+    "subject": "feishu",
+    "detail": "飞书授权 token 已过期"
+  },
+  "evidence": ["飞书 webhook 返回 401", "最近一次成功收发在 2 小时前"],
+  "occurrences": 3,
+  "window_sec": 60,
+  "attributes": { "channel": "飞书" }
+}
+```
+
+- `signature` 是五类故障的统一表达，见 3.3。
+- `evidence` 必须已脱敏，≤5 条。
+- `occurrences` / `window_sec` 给云端阈值判断用。
+- `attributes` 是白名单抽取的结构化补充（渠道名、工具名、token 数等）。
+
+#### diag_result（边车）
+
+```json
+{
+  "task_id": "t-9f3c",
+  "card": {
+    "title": "你的飞书渠道掉线了",
+    "reason": "授权 token 过期",
+    "impact": "飞书消息无法收发",
+    "suggestion": "重新授权即可恢复",
+    "risk": "low",
+    "action": "reconnect_channel",
+    "action_params": { "channel": "飞书" }
+  },
+  "engine": "retrieval",
+  "evidence": {
+    "sample_size": 37,
+    "success_rate": 0.9189,
+    "case_ids": ["case-1a2b", "case-3c4d"],
+    "matched_rule_id": "rule-9f8e",
+    "confidence": "high"
+  },
+  "elapsed_ms": 1180,
+  "model": {
+    "model": "deepseek-chat",
+    "input_tokens": 820,
+    "output_tokens": 160,
+    "estimated_cost_usd": 0.0003
+  }
+}
+```
+
+`engine` 取 `agent | retrieval | template`，必须如实标注；`model` 在模板路径下为
+`null`。云端只接受任务处于 `diagnosing` 时的结果。
+
+#### repair_result（边车）
+
+```json
+{
+  "task_id": "t-9f3c",
+  "action": "reconnect_channel",
+  "ok": true,
+  "detail": "飞书渠道重新授权并重连成功",
+  "verification": {
+    "ok": true,
+    "checks": [
+      { "name": "渠道连通性", "ok": true, "detail": "webhook 返回 200" },
+      { "name": "收发自检", "ok": true, "detail": "测试消息已送达" }
+    ],
+    "gateway_ok": true,
+    "elapsed_ms": 2400
+  },
   "elapsed_ms": 2400
 }
 ```
 
-`ok && verification.ok` 同时成立才算修复成功。
+判定规则：**`ok && verification.ok` 同时成立才算成功**，否则任务 `failed`。
 
-### 3.2 故障指纹
+#### guardian（边车）
 
 ```json
 {
-  "fingerprint": "channel:feishu:token-expired",
-  "kind": "channel | config | gateway_down | skill_loop | subagent",
-  "subject": "feishu",
-  "detail": "飞书授权 token 已过期"
+  "stage": "gateway_down",
+  "detail": "fetch failed",
+  "attributes": {}
 }
 ```
 
-`fingerprint` 由 `fingerprintFor(kind, subject, reason)` 生成，格式为
-`{kind}:{slug(subject)}:{slug(reason)}`，三端共用同一个函数。`detail` 与
-`evidence` 由边车脱敏后才允许出端。
+`stage` 取值：`started | gateway_down | gateway_recovered | plugin_lost |
+snapshot_created | gave_up | stopped`。守护事件只写审计，不直接建任务。
 
-### 3.3 任务状态机
+#### usage（边车）
+
+```json
+{
+  "model": "deepseek-chat",
+  "input_tokens": 820,
+  "output_tokens": 160,
+  "estimated_cost_usd": 0.0003
+}
+```
+
+用于持续记账与未来的成本异常检测。
+
+### 3.3 故障指纹
+
+指纹是病例库的主键维度，三端共用 `fingerprintFor(kind, subject, reason)`：
+
+```text
+{kind}:{slug(subject)}:{slug(reason)}
+```
+
+`slug` 规则：去首尾空格 → 转小写 → 非字母/数字替换为 `-` → 去首尾 `-` →
+截断 40 字符 → 空值回落 `unknown`。
+
+| kind | subject 示例 | reason 示例 | 指纹 |
+|---|---|---|---|
+| `channel` | `feishu` | `token expired` | `channel:feishu:token-expired` |
+| `config` | `openclaw.json` | `invalid json` | `config:openclaw-json:invalid-json` |
+| `gateway_down` | `gateway` | `process exit` | `gateway_down:gateway:process-exit` |
+| `skill_loop` | `daily-report` | `exec failed` | `skill_loop:daily-report:exec-failed` |
+| `subagent` | `sub-demo-stuck` | `idle tokens` | `subagent:sub-demo-stuck:idle-tokens` |
+
+`subject` 用稳定标识（`feishu`），不要用展示名（`飞书`）；展示名放
+`attributes.channel` 或卡片参数里。否则改名会让历史病例失配。
+
+### 3.4 任务状态机
 
 ```text
 detected → diagnosing → pending_confirm → confirmed → executing → succeeded | failed
 pending_confirm → cancelled
 ```
 
-其他转移一律返回 `409`。`pending_confirm` 超过 30 分钟自动取消。同一实例同一
-指纹已有未结束任务时不重复创建。
+| 状态 | 含义 | 谁推进 |
+|---|---|---|
+| `detected` | 云端检测到故障并建任务 | 云端（瞬时，立即进 `diagnosing`） |
+| `diagnosing` | 已下发诊断命令 | 边车回 `diag_result` |
+| `pending_confirm` | 卡片已出，等用户 | 用户 confirm / reject |
+| `confirmed` | 用户已确认（瞬时） | 云端（立即进 `executing`） |
+| `executing` | 修复命令已可领取 | 边车回 `repair_result` |
+| `succeeded` | 修复且自检通过 | 终态 |
+| `failed` | 执行失败或自检未过 | 终态 |
+| `cancelled` | 用户拒绝或 30 分钟超时 | 终态 |
 
-### 3.4 修复动作
+规则：
 
-| action | 用户可见名称 | 参数 | 默认对应 kind |
-|---|---|---|---|
-| `reconnect_channel` | 重新授权并重连渠道 | `{ channel }` | `channel` |
-| `rollback_config` | 回滚到最近可用配置并重启 | `{}` | `config`、`gateway_down` |
-| `disable_skill` | 禁用异常技能 | `{ skill }` | `skill_loop` |
-| `kill_subagent` | 终止卡死的后台任务 | `{ subagent_id }` | `subagent` |
+- 非法转移一律 `409`。
+- `pending_confirm` 超过 30 分钟自动取消，写 `reject` 审计。
+- 同一实例、同一指纹已有未结束任务时不重复创建（不是报错，是直接丢弃）。
+- 任务记录里保存 `signature`、`evidence`、`verification`，前端只渲染。
 
-### 3.5 命令通道
+### 3.5 修复动作
 
-边车长轮询 `GET /api/commands/pending?instance_id=`，返回最早待办命令或 `null`：
+| action | 用户可见名称 | 参数 | 默认对应 kind | 风险 |
+|---|---|---|---|---|
+| `reconnect_channel` | 重新授权并重连渠道 | `{ channel }` | `channel` | low |
+| `rollback_config` | 回滚到最近可用配置并重启 | `{}` | `config`、`gateway_down` | medium |
+| `disable_skill` | 禁用异常技能 | `{ skill }` | `skill_loop` | medium |
+| `kill_subagent` | 终止卡死的后台任务 | `{ subagent_id }` | `subagent` | high |
+
+映射常量在 `ACTION_FOR_KIND`（`packages/contract/src/tasks.ts:34`）。
+边车只接受这四个动作，参数必须来自被用户确认的卡片。
+
+### 3.6 命令通道
+
+边车长轮询 `GET /api/commands/pending?instance_id=`，按“先诊断后修复”的顺序
+返回最早待办命令或 `null`。
+
+诊断命令：
 
 ```json
 {
@@ -244,6 +498,8 @@ pending_confirm → cancelled
   "deadline_ts": 1764444060
 }
 ```
+
+修复命令：
 
 ```json
 {
@@ -257,46 +513,69 @@ pending_confirm → cancelled
 }
 ```
 
-边车必须先 `POST /api/commands/:taskId/ack`（body 带 `command_id`）再执行。
-轮询本身不改变状态，因此命令可重复投递；重复 ack 返回 `409`。
-`diagnose` 命令在任务 `diagnosing` 时下发，`repair` 命令在 `executing` 时下发。
+**生命周期**：
 
-### 3.6 诊断卡片与证据
+1. 轮询只读，不改变任何状态，命令可被重复投递。
+2. 边车必须 `POST /api/commands/:taskId/ack`，body 带 `command_id`。
+3. ack 成功后才允许执行；重复 ack 返回 `409`。
+4. 诊断命令只在任务 `diagnosing` 时出现；修复命令只在 `executing` 时出现。
+5. 修复命令 ack 时写 `execute` 审计。
+
+`deadline_ts` 是建议值：诊断 60 秒，修复 300 秒。超时处理属于 T09 的补偿逻辑，
+当前模拟器不做强制回收。
+
+### 3.7 诊断卡片与证据
+
+卡片字段固定，前端只渲染不推断：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `title` | string | 一句话说发生了什么 |
+| `reason` | string | 非技术原因 |
+| `impact` | string | 对用户的影响 |
+| `suggestion` | string | 建议怎么做 |
+| `risk` | `low \| medium \| high` | 风险等级 |
+| `action` | RepairAction | 修复动作 |
+| `action_params` | object | 动作参数 |
+
+证据字段：
+
+| 字段 | 说明 |
+|---|---|
+| `sample_size` | 同指纹历史病例数 |
+| `success_rate` | 历史成功率，无样本为 `null` |
+| `case_ids` | 最近 5 条病例 id |
+| `matched_rule_id` | 命中的 `active` 规则，无则 `null` |
+| `confidence` | 见下表 |
+
+| 条件 | confidence | 典型 engine |
+|---|---|---|
+| 样本 ≥ 5 且成功率 ≥ 0.8 | `high` | `retrieval` / `agent` |
+| 样本 ≥ 2 | `medium` | `retrieval` |
+| 其余 | `low` | `template` |
+
+### 3.8 病例与规则
+
+**病例**（每次修复结束写入，成功失败都写）：
 
 ```json
 {
-  "title": "你的飞书渠道掉线了",
-  "reason": "授权 token 过期",
-  "impact": "飞书消息无法收发",
-  "suggestion": "重新授权即可恢复",
-  "risk": "low",
+  "case_id": "case-1a2b",
+  "signature": { "..." : "..." },
+  "instance_id": "demo-01",
+  "task_id": "t-9f3c",
+  "card_title": "你的飞书渠道掉线了",
   "action": "reconnect_channel",
-  "action_params": { "channel": "飞书" }
+  "action_params": { "channel": "飞书" },
+  "engine": "retrieval",
+  "outcome": "succeeded",
+  "verification_ok": true,
+  "elapsed_ms": 2400,
+  "created_ts": 1764444010
 }
 ```
 
-`risk` 只允许 `low | medium | high`。前端只渲染卡片，不自行推断原因。
-
-```json
-{
-  "sample_size": 37,
-  "success_rate": 0.9189,
-  "case_ids": ["case-1a2b", "case-3c4d"],
-  "matched_rule_id": "rule-9f8e",
-  "confidence": "high"
-}
-```
-
-置信度：样本 ≥ 5 且成功率 ≥ 0.8 为 `high`；样本 ≥ 2 为 `medium`；其余 `low`。
-`low` 时应使用模板诊断并如实标注 `engine: "template"`。
-
-### 3.7 病例与规则
-
-`CaseRecord` 在每次修复结束（成功或失败）时写入，字段包括 `case_id`、
-`signature`、`task_id`、`action`、`engine`、`outcome`、`verification_ok`、
-`elapsed_ms`、`created_ts`。
-
-`CaseCoach` 按指纹聚合：
+**聚合**（`CaseCoach`，按指纹）：
 
 ```json
 {
@@ -305,49 +584,94 @@ pending_confirm → cancelled
   "success_rate": 0.9189,
   "best_action": "reconnect_channel",
   "case_ids": ["..."],
-  "updated_ts": 1764444000
+  "updated_ts": 1764444010
 }
 ```
 
-`DetectionRule` 的 `stage` 为 `draft | shadow | active | retired`。蒸馏阈值：
+**规则**（`DetectionRule`）：
+
+```json
+{
+  "rule_id": "rule-9f8e",
+  "kind": "channel",
+  "fingerprint": "channel:feishu:token-expired",
+  "action": "reconnect_channel",
+  "stage": "active",
+  "sample_size": 37,
+  "success_rate": 0.9189,
+  "created_ts": 1764357600,
+  "promoted_ts": 1764400800,
+  "note": "由 3 个同类病例自动总结"
+}
+```
+
+阶段：`draft → shadow → active → retired`。晋升阈值（`RULE_PROMOTION`）：
 
 | 条件 | 结果 |
 |---|---|
-| 同指纹 + 同动作样本 ≥ 3 且成功率 ≥ 0.9 | 生成 `draft` 规则 |
+| 同指纹 + 同动作样本 ≥ 3 且成功率 ≥ 0.9 | 生成 `draft` |
 | `draft` 样本 ≥ 5 且成功率 ≥ 0.9 | 晋升 `active` |
-| 成功率跌破阈值 | 人工或后续任务降级为 `retired` |
+| 成功率跌破阈值 | 降级 `retired`（T10 实现） |
 
-`shadow` 预留给并行对比，本期不实现。每次生成与晋升都写审计。
+`shadow` 预留给并行对比，本期不实现。每次生成与晋升都写 `rule` 审计。
 
-### 3.8 前端 API
+### 3.9 前端 API
+
+所有接口无鉴权（非目标），仅用于内网/演示。错误码：`400` 参数错误、`404`
+资源不存在、`409` 状态冲突。
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/instances` | 实例、动态在线状态、渠道、边车状态、待确认数 |
-| GET | `/api/instances/:id/events?limit=50` | 事件倒序 |
-| GET | `/api/tasks?status=` | 任务列表，可过滤，含卡片与证据 |
-| GET | `/api/tasks/:id` | 单任务 + 关联审计 + 关联病例 + coach |
-| POST | `/api/tasks/:id/confirm` | 仅 `pending_confirm`；写审计后进入执行 |
-| POST | `/api/tasks/:id/reject` | 仅 `pending_confirm`；取消并写审计 |
+| GET | `/api/instances` | 实例列表：在线状态、渠道、边车快照、待确认数 |
+| GET | `/api/instances/:id/events?limit=50` | 事件倒序，`limit` 1–500 |
+| GET | `/api/tasks?status=` | 任务列表，按创建时间倒序 |
+| GET | `/api/tasks/:id` | 单任务 + `audits` + `cases` + `coach` |
+| POST | `/api/tasks/:id/confirm` | 仅 `pending_confirm`，写审计后进 `executing` |
+| POST | `/api/tasks/:id/reject` | 仅 `pending_confirm`，取消并写审计 |
 | GET | `/api/audit?instance_id=&limit=100` | 审计倒序 |
-| GET | `/api/cases?fingerprint=&kind=&limit=` | 病例列表 |
-| GET | `/api/cases/similar?fingerprint=&limit=` | `{coach, rule, cases}`，边车诊断使用 |
+| GET | `/api/cases?fingerprint=&kind=&limit=50` | 病例列表 |
+| GET | `/api/cases/similar?fingerprint=&limit=5` | `{coach, rule, cases}` |
 | GET | `/api/cases/:id` | 单条病例 |
-| GET | `/api/rules?stage=` | 规则列表 |
-| GET | `/api/stats` | 病例总量、成功率、规则分布 |
+| GET | `/api/rules?stage=` | 规则列表，按晋升时间倒序 |
+| GET | `/api/stats` | 病例总量、成功率、规则分布、任务/故障计数 |
+| GET | `/api/commands/pending?instance_id=` | 边车专用，命令或 `null` |
+| POST | `/api/commands/:taskId/ack` | 边车专用，body `{command_id}` |
 
-边车专用：
+`/api/tasks/:id` 响应示例（截断）：
 
-| 方法 | 路径 | 说明 |
-|---|---|---|
-| GET | `/api/commands/pending?instance_id=` | 最早待办命令或 `null` |
-| POST | `/api/commands/:taskId/ack` | 认领命令，body `{command_id}` |
+```json
+{
+  "task_id": "t-9f3c",
+  "instance_id": "demo-01",
+  "signature": { "...": "..." },
+  "status": "pending_confirm",
+  "card": { "...": "..." },
+  "evidence": { "...": "..." },
+  "audits": [{ "kind": "diagnose", "summary": "边车完成诊断：…", "ts": 1764444000 }],
+  "cases": [],
+  "coach": { "sample_size": 37, "success_rate": 0.9189, "best_action": "reconnect_channel" }
+}
+```
 
-状态冲突返回 `409`，参数错误 `400`，资源不存在 `404`。
+### 3.10 幂等与错误约定
+
+| 场景 | 行为 |
+|---|---|
+| 重复上报同一 `(boot_id, seq)` | `200`，`task_id: null`，事件不入库 |
+| 同一指纹已有活动任务 | `200`，`task_id: null` |
+| 重复 ack 同一任务 | `409 command already acknowledged` |
+| ack 时状态不符 | `409 task is not waiting for the sidecar` |
+| `command_id` 与修复命令不匹配 | `409 command_id mismatch` |
+| confirm/reject 非 `pending_confirm` | `409` |
+| 演示场景已有活动任务 | `409 scenario already has an active task` |
+
+---
 
 ## 4. 云端设计
 
 ### 4.1 数据表
+
+`apps/cloud-server/src/db.ts`，SQLite（WAL）。云端骨架只建表，业务写入属于 T08。
 
 ```sql
 CREATE TABLE instances (
@@ -360,9 +684,11 @@ CREATE TABLE instances (
   last_seq INTEGER NOT NULL DEFAULT 0,
   created_ts INTEGER NOT NULL
 );
+
 CREATE TABLE events (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   instance_id TEXT NOT NULL,
+  boot_id TEXT NOT NULL,
   type TEXT NOT NULL,
   severity TEXT NOT NULL,
   source TEXT NOT NULL,
@@ -370,6 +696,7 @@ CREATE TABLE events (
   payload_json TEXT NOT NULL,
   ts INTEGER NOT NULL
 );
+
 CREATE TABLE tasks (
   task_id TEXT PRIMARY KEY,
   instance_id TEXT NOT NULL,
@@ -383,6 +710,7 @@ CREATE TABLE tasks (
   created_ts INTEGER NOT NULL,
   updated_ts INTEGER NOT NULL
 );
+
 CREATE TABLE cases (
   case_id TEXT PRIMARY KEY,
   instance_id TEXT NOT NULL,
@@ -395,6 +723,7 @@ CREATE TABLE cases (
   elapsed_ms INTEGER NOT NULL,
   created_ts INTEGER NOT NULL
 );
+
 CREATE TABLE rules (
   rule_id TEXT PRIMARY KEY,
   kind TEXT NOT NULL,
@@ -407,6 +736,7 @@ CREATE TABLE rules (
   promoted_ts INTEGER,
   note TEXT NOT NULL DEFAULT ''
 );
+
 CREATE TABLE audit_logs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   instance_id TEXT NOT NULL,
@@ -418,107 +748,373 @@ CREATE TABLE audit_logs (
 );
 ```
 
-心跳超过 30 秒时，实例状态在查询时动态判为 `offline`，不回写数据库。
-`events (instance_id, seq)` 唯一索引用于上行去重。
+索引：
 
-### 4.2 检测规则
+```sql
+CREATE UNIQUE INDEX idx_events_instance_boot_seq ON events (instance_id, boot_id, seq);
+CREATE INDEX idx_tasks_status ON tasks (status);
+CREATE INDEX idx_cases_fingerprint ON cases (fingerprint, created_ts);
+CREATE INDEX idx_audit_task ON audit_logs (task_id, id);
+```
 
-| 规则 | 条件 | 任务 |
+注意：事件唯一索引必须带 `boot_id`。只按 `(instance_id, seq)` 会在边车换代后
+撞唯一约束——这是 v2 验收时抓到的真实缺陷。
+
+### 4.2 故障检测矩阵
+
+#### 4.2.1 三路信号源
+
+| 来源 | 机制 | 周期 | 负责方 | 能发现 |
+|---|---|---|---|---|
+| 主动探针 | `GET {gatewayUrl}/healthz`，2 秒超时 | 每 5 秒 | 边车 `guardian.ts:13` | 进程退出、端口不通、启动卡死 |
+| 钩子遥测 | 插件把工具/子任务/模型事件转发到边车 | 事件驱动 | 插件 + 边车（T04/T05） | 技能循环、子 agent 卡死、渠道异常、用量异常 |
+| 心跳缺失 | 查 `last_heartbeat_ts` | 查询时计算 | 云端（模拟器 `index.ts:163`） | 实例整体失联 |
+
+边车负责“看见”，云端负责“定性 + 建任务”。边车在故障现场，云端有跨实例视角。
+
+#### 4.2.2 五类故障的检测条件
+
+| kind | 信号 | 触发条件 | 关键证据 | 动作 | 误报控制 | 实现状态 |
+|---|---|---|---|---|---|---|
+| `channel` | 渠道收发/授权错误 | 收到 `fault` 即成立 | 渠道名、HTTP 状态、最近成功时间 | `reconnect_channel` | 同指纹活动任务去重 | 模拟器/测试镜像；真实提取 T05 |
+| `config` | 启动失败、doctor 文本 | 收到 `fault` 即成立 | doctor 摘要、配置路径 | `rollback_config` | 同上 | 模拟器/测试镜像；真实解析 T05 |
+| `gateway_down` | 边车探针 | `/healthz` 非 2xx 或超时；首次失败或 ok→down 翻转 | 探针返回码/错误 | `rollback_config` | 只在状态翻转时上报，不重复刷 | **已实现**，端到端验收 |
+| `skill_loop` | 工具失败计数 | 120 秒内同 skill+tool 失败 ≥5 次 | 技能名、工具名、次数、窗口 | `disable_skill` | 双阈值（次数 + 窗口） | 模拟器/测试镜像；真实计数 T05 |
+| `subagent` | 子任务生命周期 + token 增量 | 运行 ≥300 秒且 token 仍增长 | 子任务 id、时长、token | `kill_subagent` | 双条件（时长 + 消耗） | 模拟器/测试镜像；真实生命周期 T05 |
+
+阈值实现：`tools/mock-server/src/index.ts:344` 的 `detectFault()`。
+也就是说**真实云端目前还没有这套规则**，T09 负责搬过去；模拟器里的行为是契约的
+可执行参考。
+
+#### 4.2.3 在线状态与心跳缺失
+
+- 心跳每 10 秒一次；`last_heartbeat_ts` 为空或超过 30 秒 → 查询时动态判
+  `offline`，不回写数据库。
+- `offline` 不建修复任务：进程都没了，修复也无从下发。
+- 实例状态还会被故障严重度直接置位：`channel`/`skill_loop` → `warn`，
+  `config`/`subagent`/`gateway_down` → `critical`；修复成功后回到 `online`。
+
+#### 4.2.4 检测算法（与模拟器一致）
+
+```text
+on event:
+  if boot_id != instance.boot_id: reset last_seq
+  if seq <= last_seq: drop (200, task_id=null)
+  persist event; update instance from heartbeat/guardian
+
+  if type == fault:
+    instance.status = severityOf(kind)
+    if kind == channel: mark that channel unhealthy
+    if activeTask(instance, fingerprint): drop
+    if not detect(kind, payload): drop      # 阈值判断
+    create task(status=diagnosing, signature)
+    audit(detect)
+
+detect(kind, payload):
+  channel | config | gateway_down → true
+  skill_loop → occurrences >= 5 and window_sec <= 120
+  subagent   → spawned_sec_ago >= 300 and tokens_since_spawn > 0
+```
+
+#### 4.2.5 去重、代际与超时
+
+| 机制 | 键 | 效果 |
 |---|---|---|
-| R1 渠道异常 | `fault.kind = channel` | `reconnect_channel` |
-| R2 配置错误 | `fault.kind = config` | `rollback_config` |
-| R3 进程失联 | `fault.kind = gateway_down` | `rollback_config` |
-| R4 技能崩溃循环 | `kind = skill_loop` 且 `occurrences ≥ 5`、`window_sec ≤ 120` | `disable_skill` |
-| R5 子 agent 卡死 | `kind = subagent` 且 `spawned_sec_ago ≥ 300`、`tokens_since_spawn > 0` | `kill_subagent` |
+| 事件去重 | `(instance_id, boot_id, seq)` | 重复上报被丢弃，接口仍 200 |
+| 代际重置 | `boot_id` 变化 | `last_seq` 归零，允许新代际从 1 开始 |
+| 任务去重 | `(instance_id, fingerprint)` + 活动状态 | 同类故障只保留一个未结束任务 |
+| 待确认超时 | `pending_confirm` 30 分钟 | 自动 `cancelled` + `reject` 审计 |
+| 离线判定 | `last_heartbeat_ts` > 30 秒 | 状态判 `offline`，不建任务 |
 
-同一实例同一指纹已有未结束任务时不重复创建。
+#### 4.2.6 当前检测能力边界
+
+必须承认的空白，评审被问到时要直说：
+
+1. **cron 静默失败**检测不了：没有 cron 执行结果事件。
+2. **成本异常**检测不了：`usage` 事件有了，但没有规则。
+3. **配置漂移**检测不了：快照在存，但没有 diff 与比对。
+4. **渠道“半死”**（能连上但收不到消息）需要主动发测试消息，当前没有。
+5. **真实钩子尚未接入**：插件只发存活事件，四类行为故障目前由模拟器/测试镜像
+   产生（T04/T05）。
+6. **真实云端规则未实现**：规则在模拟器里，T09 搬到云端。
+
+#### 4.2.7 可扩展的检测方式
+
+按性价比排序，都是记录在案的候选，不是承诺：
+
+| 方式 | 数据来源 | 规则草案 | 代价 | 风险 |
+|---|---|---|---|---|
+| 成本斜率异常 | `usage` 事件 | 1 小时花费 > 历史均值 5 倍 → `cost_spike` + `kill_subagent`/提示 | 低（契约已有事件） | 新用户无历史，需冷启动阈值 |
+| 配置漂移 | 边车快照 | 快照 hash 与上次不同且无用户确认 → 提示回滚 | 中（需快照索引） | 用户主动改配置会误报 |
+| 渠道主动自检 | 边车发测试消息 | 连续 2 次失败 → `channel` | 中（需各渠道发消息能力） | 会打扰真实联系人，需专用测试会话 |
+| doctor 结构化解析 | `startup_failure.doctor_output` | 关键词 → 精确原因与参数 | 中（解析规则多） | 版本升级导致格式变化 |
+
+新增 kind 时必须同步：契约、模拟器、卡片模板、动作映射、文档，缺一不可。
 
 ### 4.3 病例库与自进化
 
-- 修复结束写病例；病例是云端唯一允许长期保留的用户侧数据。
-- 诊断时按指纹取 coach 与最近病例，作为 `evidence` 返回给边车。
-- 蒸馏规则只是候选，必须经过样本阈值；`active` 规则可被 `retired`。
-- 自进化不训练模型，不做无门禁的规则上线。云端永远不接收日志原文与模型 Key。
+#### 4.3.1 病例写入
+
+每次 `repair_result` 进入终态（`succeeded` / `failed`）后写一条病例，包括失败
+样本——失败样本是“这个修法不灵”的证据，不能丢。
+
+```text
+outcome = succeeded if ok && verification.ok else failed
+verification_ok = verification.ok
+elapsed_ms = verification.elapsed_ms
+```
+
+写病例后立刻写 `case` 审计，摘要包含当前成功率，便于演示时指出变化。
+
+#### 4.3.2 coach 聚合算法
+
+```text
+matched = cases where fingerprint = f
+sample_size = |matched|
+success_rate = |matched where outcome=succeeded| / sample_size   # 无样本 null
+best_action = 成功样本中出现次数最多的 action
+case_ids = matched 按 created_ts 倒序取 5 个
+updated_ts = 最近一条 created_ts
+```
+
+时间窗口、实例权重、样本衰减都**不做**：24 小时内全量统计足够，规则简单才可解释。
+
+#### 4.3.3 规则蒸馏状态机
+
+```text
+（无规则）
+   │ 同指纹 + 同动作样本 ≥3 且成功率 ≥0.9
+   ▼
+ draft ──样本 ≥5 且成功率 ≥0.9──▶ active ──成功率跌破──▶ retired
+   │                                │
+   └────── 人工否决 ────────────────┘
+```
+
+- 蒸馏在写病例之后触发，同一指纹 + 动作只保留一条规则，样本与成功率随病例滚动更新。
+- `draft` 已经可以展示在病例库页面，但不参与诊断证据（`matched_rule_id` 只取
+  `active`）。
+- 每次创建/晋升写 `rule` 审计，摘要包含样本量与成功率——这是“它自己学会了”的
+  可查证据。
+- 回滚 = 把 `stage` 改 `retired`，历史病例不受影响。
+
+#### 4.3.4 为什么不做模型训练
+
+- 数据量：一个实例几周才几十条病例，训不出东西。
+- 算力与时间：24 小时黑客松没有训练预算。
+- 合规：聊天原文不出端，训练数据本身就不可得。
+
+所以“自进化”的定义是**病例检索 + 置信度统计 + 规则蒸馏**，不是权重更新。
+这个措辞在演示、文档、答辩里必须一致。
 
 ### 4.4 审计
 
-每个任务至少包含：
+审计类型（`audit_logs.kind`）：
+
+| kind | 何时写 | 摘要示例 |
+|---|---|---|
+| `detect` | 建任务 | 检测到异常：渠道掉线 |
+| `diagnose` | 收到 `diag_result` | 边车完成诊断：…（参考 37 个历史病例） |
+| `confirm` | 用户确认 | 用户确认了修复方案 |
+| `reject` | 用户拒绝或超时 | 任务超过 30 分钟未确认，已自动取消 |
+| `execute` | 修复命令 ack | 边车已接管修复指令：重新授权并重连渠道 |
+| `result` | 收到 `repair_result` | 修复成功：…（含自检详情） |
+| `case` | 病例入库 | 病例已入库：…（含最新成功率） |
+| `rule` | 规则生成/晋升 | 云端从病例库总结出新规则：… |
+| `ai_usage` | 收到 `usage` | 模型 … 使用 … tokens，估算 $… |
+| `guardian` | 收到 `guardian` | 边车守护事件：gateway_down |
+
+一个成功任务的最小审计链：
 
 ```text
-detect → diagnose → confirm/reject → execute → result
+detect → diagnose → confirm → execute → result → case
 ```
 
-修复成功时追加 `case`（病例入库），规则变化时追加 `rule`。边车生命周期写
-`guardian`。AI 诊断额外记录 `ai_usage`，包含模型、token 数和估算金额。
+失败任务同样有 `result` 与 `case`（`outcome=failed`），这样失败也能进入病例库。
+
+### 4.5 实现状态矩阵
+
+| 能力 | 契约 | 模拟器 | 边车 | 真实云端 | 现场任务 |
+|---|---|---|---|---|---|
+| 事件上报与去重 | ✅ | ✅ | ✅ | ❌ | T08 |
+| `gateway_down` 检测 | ✅ | ✅ | ✅ | ❌ | T09 |
+| 其余四类检测 | ✅ | ✅ | ❌ | ❌ | T05 + T09 |
+| 诊断命令与 ack | ✅ | ✅ | ✅ | ❌ | T09 |
+| 病例库与 coach | ✅ | ✅ | 只读 | ❌ | T10 |
+| 规则蒸馏 | ✅ | ✅ | — | ❌ | T10 |
+| 修复执行 | ✅ | ✅ | ❌（T07） | — | T07 |
+| 控制台 | — | 数据齐全 | — | ❌ | T12 |
+
+“模拟器 ✅”的意思是行为可运行、可验收；“真实云端 ❌”的意思是不存在代码。
+
+---
 
 ## 5. 边车
 
-### 5.1 进程模型
+### 5.1 进程模型与生命周期
 
-- 独立进程，由插件首次启动时以 detached 子进程拉起，状态目录
-  `~/.clawops/sidecar/`（可用 `CLAWOPS_STATE_DIR` 覆盖）。
-- 插件 → 边车走本地 HTTP（默认 `127.0.0.1:18791`），只监听回环地址。
-- 边车 → 云端走 HTTP；不可达时写 `outbox.jsonl`，恢复后按序补发。
-- 边车不读取用户聊天内容；只采集健康状态、工具调用元数据与脱敏错误摘要。
+- 独立 Node 进程，代码在 `apps/sidecar`。
+- 目标：插件首次启动时以 `detached` 子进程拉起，独立于 Gateway 生命周期。
+- **当前**：需手动 `npm run dev:sidecar`；自动拉起、崩溃重启、单实例锁属于 T03。
+- 状态目录默认 `~/.clawops/sidecar/`，可用 `CLAWOPS_STATE_DIR` 覆盖。
+- 只监听 `127.0.0.1:18791`，无鉴权，不可暴露到局域网。
+- 收到 `SIGINT`/`SIGTERM` 时先发一条 `guardian.stopped`，再退出。
 
-### 5.2 循环
+### 5.2 循环与调度
 
-| 循环 | 默认周期 | 作用 |
-|---|---|---|
-| 心跳 | 10 秒 | 上报 `heartbeat`，含边车自身状态 |
-| Gateway 探针 | 5 秒 | 探 `/healthz`；ok → down 时上报 `guardian` + `fault` |
-| 命令轮询 | 2 秒（有活时 250 毫秒） | 取命令、ack、执行、回报 |
-| outbox 重放 | 每次上报成功后 | 按序补发失败事件 |
+| 循环 | 默认周期 | 行为 | 代码 |
+|---|---|---|---|
+| 心跳 | 10 秒 | 组装并上报 `heartbeat` | `sendHeartbeat()` |
+| Gateway 探针 | 5 秒 | 探 `/healthz`，状态翻转时上报 `guardian` + `fault` | `probeLoop()` |
+| 命令轮询 | 2 秒；有活时 250 毫秒 | 取命令 → ack → 执行 → 回报 | `commandLoop()` |
+| outbox 重放 | 每次上报成功后 | 按序补发失败事件 | `Uplink.flush()` |
 
-`seq`、`boot_id`、重启次数和 `last_fault_ts` 持久化在 `runtime.json`。
-状态目录被删除后 `boot_id` 会重新生成，云端据此重置去重窗口。
+循环之间不共享可变状态，唯一共享的是 `Uplink` 的序号与 outbox。
 
-### 5.3 诊断
+### 5.3 状态目录
 
-1. 取 `diagnose` 命令并 ack。
-2. `GET /api/cases/similar?fingerprint=` 拉取 coach 与 rule。
-3. AI 可用时用用户自己的 Key 生成卡片；不可用或输出非法时静默降级模板。
-4. 上报 `diag_result`，`engine` 必须如实标注 `agent | retrieval | template`。
+```text
+~/.clawops/sidecar/
+├── runtime.json                { boot_id, seq, restarts, last_fault_ts }
+├── outbox.jsonl                一行一个待补发事件
+└── snapshots/
+    └── snapshot-1764444010000.json   最近 5 份配置快照
+```
 
-当前骨架只实现第 2、4 步与模板卡片；AI 诊断属于 T06。
+- `runtime.json` 在每次上报时持久化；删除它等于换一个新代际（新 `boot_id`）。
+- `outbox.jsonl` 在补发成功后整体重写，不是追加式追加日志。
+- 快照只存本地，不上传；内容完整，包含敏感字段，目录权限按用户默认。
 
-### 5.4 修复与快照
+### 5.4 诊断流程
 
-- 修复前创建配置快照，保留最近 5 份，落在 `~/.clawops/sidecar/snapshots/`。
-- 只执行白名单内的四个动作，参数来自被用户确认的卡片。
-- 执行后必须自检：Gateway 健康、渠道连通、技能已禁用、子任务已退出。
-  自检结果写入 `verification`，`ok` 与 `verification.ok` 同时成立才算成功。
-- 修复失败时回报 `ok=false`，必要时用快照回滚并再次自检。
+```text
+① 取 diagnose 命令 → ack（失败则下轮重试，不执行）
+② GET /api/cases/similar?fingerprint=…
+   ├─ 成功：得到 coach + rule
+   └─ 失败：样本视为 0，不阻塞
+③ 组装证据：sample_size / success_rate / case_ids / matched_rule_id / confidence
+④ 生成卡片：
+   ├─ AI 可用（T06）：用用户 Key 调模型，输出卡片 JSON
+   └─ 降级：TEMPLATE_CARDS[kind](subject)
+⑤ 上报 diag_result：engine 如实标注 agent / retrieval / template
+```
 
-当前骨架只实现快照与自检失败路径；四个 runbook 属于 T07。
+当前骨架实现 ①②③④降级⑤；AI 诊断是 T06。`model` 在降级路径下必须为 `null`。
 
-### 5.5 脱敏与 outbox
+### 5.5 修复流程与快照
 
-`apps/sidecar/src/redact.ts` 是出端唯一闸门：
+```text
+取 repair 命令 → ack
+ → snapshotConfig()        复制 openclaw.json，保留最近 5 份
+ → 白名单校验 action       只允许四个动作
+ → 执行 runbook（T07）
+ → 自检（T07）：Gateway 健康 / 渠道连通 / 技能禁用 / 子任务退出
+ → 上报 repair_result（ok 与 verification.ok 同时为真才算成功）
+```
 
-- 命中 `sk-*`、`Bearer`、`api_key/token/secret/password` 的值替换为 `[redacted]`。
-- Windows 与 POSIX 绝对路径替换为 `[path]`。
-- 单行截断到 200 字符，最多 5 条证据。
+当前骨架只实现快照与“未实现”失败路径，返回：
 
-outbox 为 JSONL，逐行一条事件，按入队顺序重放；重放成功后重写文件。
+```json
+{
+  "ok": false,
+  "detail": "修复执行器尚未实现（T07）；已创建配置快照 snapshot-….json",
+  "verification": { "ok": false, "checks": [...], "gateway_ok": false, "elapsed_ms": 5 }
+}
+```
 
-### 5.6 配置
+这不是缺陷，是刻意留出的 T07 挂载点：宁可如实失败，也不假装修好。
 
-| 环境变量 | 默认值 |
+### 5.6 脱敏规则
+
+`apps/sidecar/src/redact.ts`，出端唯一闸门：
+
+| 规则 | 替换 |
 |---|---|
-| `CLAWOPS_CLOUD_URL` | `http://127.0.0.1:4200` |
-| `CLAWOPS_SIDECAR_URL` | `http://127.0.0.1:18791` |
-| `CLAWOPS_GATEWAY_URL` | `http://127.0.0.1:18790` |
-| `CLAWOPS_INSTANCE_ID` | `demo-01` |
-| `CLAWOPS_STATE_DIR` | `~/.clawops/sidecar` |
-| `CLAWOPS_OPENCLAW_CONFIG` | `~/.openclaw/openclaw.json` |
-| `CLAWOPS_HEARTBEAT_MS` | `10000` |
-| `CLAWOPS_PROBE_MS` | `5000` |
-| `CLAWOPS_POLL_MS` | `2000` |
+| `sk-` 开头的长串 | `[redacted]` |
+| `Bearer <token>` | `[redacted]` |
+| `api_key/token/secret/password ... = ...` | `[redacted]` |
+| Windows 绝对路径 `C:\...` | `[path]` |
+| `/home/...`、`/Users/...` | `[path]` |
+
+另外：连续空白压成一个空格，单行截断 200 字符，最多 5 条，空行丢弃。
+
+脱敏是**白名单字段抽取 + 正则兜底**，不是“整段日志上传”。新增采集项时，先问
+“这条会不会带出用户内容”，再决定字段。
+
+### 5.7 outbox 语义
+
+- 发送失败：事件进入内存队列 + 追加到 `outbox.jsonl`。
+- 发送成功：先 `flush()` 补发队列，再返回。
+- 补发顺序按入队顺序；单个事件失败不影响后续尝试，但会在下一次 flush 继续排在前。
+- 语义是**至少一次**：同一事件可能重复到达云端，云端靠 `(boot_id, seq)` 去重。
+- `heartbeat` 也走 outbox：宁可补发一条旧心跳，也不丢状态变化。
+
+### 5.8 本地 HTTP 接口
+
+`GET /health`
+
+```json
+{
+  "ok": true,
+  "instance_id": "demo-01",
+  "boot_id": "f93263e9-...",
+  "gateway_ok": false,
+  "plugin_connected": false,
+  "seq": 17,
+  "outbox_depth": 0,
+  "restarts": 1,
+  "uptime_sec": 46
+}
+```
+
+`POST /hooks/:hook`
+
+```json
+{
+  "hook": "before_tool_call",
+  "instance_id": "demo-01",
+  "ts": 1764444000000,
+  "data": { "tool": "exec", "skill": "daily-report" }
+}
+```
+
+响应 `{"ok": true, "hook": "...", "collected": false}`。`collected` 恒为 `false`
+直到 T05 接入判定；这个字段让“收到了但还没用”对调用方可见，而不是假装成功。
+非法 JSON 返回 `400`。每次调用都会刷新 `plugin_connected`（60 秒窗口）。
+
+### 5.9 配置项
+
+| 环境变量 | 默认值 | 说明 |
+|---|---|---|
+| `CLAWOPS_CLOUD_URL` | `http://127.0.0.1:4200` | 云端或模拟器 |
+| `CLAWOPS_SIDECAR_URL` | `http://127.0.0.1:18791` | 本地监听地址（取端口） |
+| `CLAWOPS_GATEWAY_URL` | `http://127.0.0.1:18790` | 探针目标 |
+| `CLAWOPS_INSTANCE_ID` | `demo-01` | 实例标识 |
+| `CLAWOPS_STATE_DIR` | `~/.clawops/sidecar` | 状态目录 |
+| `CLAWOPS_OPENCLAW_CONFIG` | `~/.openclaw/openclaw.json` | 快照源 |
+| `CLAWOPS_HEARTBEAT_MS` | `10000` | 心跳周期 |
+| `CLAWOPS_PROBE_MS` | `5000` | 探针周期 |
+| `CLAWOPS_POLL_MS` | `2000` | 空闲轮询周期 |
+
+没有配置文件，只有环境变量；这是刻意的最小化，避免再接一套配置解析。
+
+### 5.10 边车故障排查
+
+| 现象 | 最可能原因 | 处理 |
+|---|---|---|
+| 启动报 `EADDRINUSE 18791` | 已有边车在跑 | `netstat -ano \| grep 18791` 后结束旧进程 |
+| `/health` 正常但 `gateway_ok=false` | `CLAWOPS_GATEWAY_URL` 指错，或 Gateway 没起 | 先用 curl 打 `{gateway}/healthz` |
+| `plugin_connected` 一直 false | 插件未启用，或 `sidecarUrl` 配置不一致 | `openclaw plugins inspect clawops-agent --runtime --json` |
+| `outbox_depth` 持续增长 | 云端不可达 / URL 错 | curl 云端 `/health`，检查 `CLAWOPS_CLOUD_URL` |
+| 任务停在 `diagnosing` | 边车没轮询或 ack 失败 | 看边车日志与 `/api/commands/pending` 返回 |
+| 任务停在 `executing` | 修复命令未被 ack，或 repair_result 没发出 | 同上，检查 ack 返回码 |
+| 事件“发了但云端没有” | 同代际 `seq` 重复（旧状态目录） | 删除 `runtime.json` 换代际，或检查 seq |
+| 快照目录为空 | `OPENCLAW_CONFIG` 路径不存在 | 确认配置文件真实路径 |
+
+---
 
 ## 6. 插件
 
-### 6.1 配置
+### 6.1 配置与 schema
 
 ```json5
 {
@@ -539,23 +1135,46 @@ outbox 为 JSONL，逐行一条事件，按入队顺序重放；重放成功后�
 }
 ```
 
-插件不持有 `cloudUrl`，也不持有模型 Key。它把每个钩子事件 `POST` 到
-`{sidecarUrl}/hooks/:hook`，超时 1.5 秒后丢弃，永不阻塞 Gateway。
+`schema` 在 `openclaw.plugin.json`：`sidecarUrl`、`instanceId` 必填，
+`reportEnabled` 默认 `true`，`hookTimeoutMs` 默认 1500（100–10000）。
 
-### 6.2 采集
+插件**不持有** `cloudUrl`，也不持有模型 Key。
 
-插件负责转发以下钩子，内容只进边车、不出端：
+### 6.2 钩子清单与载荷
 
-- `plugin_loaded` / `plugin_heartbeat`：证明插件存活，驱动 `plugin_connected`。
-- `before_tool_call` / `after_tool_call`：工具名、调用 ID、结果、错误摘要。
-- `subagent_spawned` / `subagent_ended`：子任务生命周期与 token 增量。
-- `llm_output`：token 用量，用于 `usage` 事件。
+| 钩子 | 当前是否发送 | 载荷要点 | 用途 |
+|---|---|---|---|
+| `plugin_loaded` | ✅ 启动时 | `version`、`pid` | 证明插件存活 |
+| `plugin_heartbeat` | ✅ 每 30 秒 | `pid` | 刷新 `plugin_connected` |
+| `before_tool_call` | ❌ T04 | 工具名、参数摘要、调用 id | 失败计数、循环检测 |
+| `after_tool_call` | ❌ T04 | 结果、错误摘要、耗时 | `skill_loop` 判定 |
+| `subagent_spawned` | ❌ T04 | 子任务 id、父会话 | `subagent` 计时起点 |
+| `subagent_ended` | ❌ T04 | 子任务 id、退出原因 | 生命周期闭环 |
+| `llm_output` | ❌ T04 | 模型名、输入/输出 token | `usage` 事件 |
 
-钩子的真实注册方式依赖官方插件 API，属于 T04；当前骨架只发送存活事件。
+载荷统一为 `HookEnvelope`：`{hook, instance_id, ts, data}`。
+
+### 6.3 失败行为与边界
+
+- 每次转发 1.5 秒超时，失败只记一条 warn，不重试、不阻塞、不落盘。
+- 边车不可达时钩子直接丢弃：插件不能成为 Gateway 的故障源。
+- 插件不做本地缓存与批量聚合，聚合在边车做。
+- `reportEnabled=false` 时完全静默（连存活事件也不发）。
+
+### 6.4 T04 接入指引
+
+1. 在真实 OpenClaw 插件 API 上注册五类钩子（以官方文档为准，不要猜 API）。
+2. 每个钩子只传元数据：工具名、技能名、调用 id、结果状态、耗时、token 计数。
+3. **不要**传工具参数原文、消息内容、文件路径。
+4. 用 `tools/env/up.ps1` 起隔离实例，`curl 127.0.0.1:18791/health` 应看到
+   `plugin_connected: true`。
+5. 钩子量可能很大，必要时在插件侧做 100ms 合并，但不要改变事件语义。
+
+---
 
 ## 7. 控制台与确认页
 
-### 7.1 菜单
+### 7.1 路由与菜单
 
 ```text
 🦞 ClawOps
@@ -566,41 +1185,77 @@ outbox 为 JSONL，逐行一条事件，按入队顺序重放；重放成功后�
 └── 实例管理      /instances
 ```
 
-手机确认页为独立路由 `/confirm/:taskId`，不显示菜单。所有页面每 5 秒轮询。
+手机确认页：`/confirm/:taskId`，独立路由，不显示菜单。
 
-### 7.2 页面要求
+### 7.2 页面细节
 
-- **总览**：实例状态条、边车状态、当前告警、最近 20 条事件。
-- **任务中心**：待确认 / 进行中 / 历史；卡片展示标题、原因、影响、建议、
-  风险、动作名称、置信度与历史成功率。
-- **病例库**：按指纹聚合的样本量与成功率、规则阶段（draft/active/retired）。
-- **审计**：时间、实例、类型、摘要、详情抽屉；AI 记录显示 engine、token、金额。
-- **实例管理**：渠道健康、边车版本与重启次数、接入信息、确认页二维码。
-- **确认页**：大字号诊断卡片，两个至少 56px 高的按钮，明示“修复会在你的机器上执行”。
+- **总览**：实例状态条（online/warn/critical/offline）、边车版本与重启次数、
+  当前告警、最近 20 条事件。
+- **任务中心**：待确认 / 进行中 / 历史三段；卡片展示标题、原因、影响、建议、
+  风险、动作名称、置信度、历史成功率。
+- **审计日志**：时间、实例、类型、摘要、详情抽屉；`ai_usage` 显示模型与金额。
+- **病例库**：按指纹聚合的样本量与成功率、最近病例、规则阶段
+  （draft/active/retired）。
+- **实例管理**：渠道健康、边车状态、接入信息、确认页二维码。
+- **确认页**：大字号卡片，两个至少 56px 高的按钮，明确写“修复会在你的机器上执行”。
+
+### 7.3 轮询、状态与错误
+
+- 所有页面每 5 秒轮询；不做 WebSocket。
+- 状态色：`online` 绿、`warn` 黄、`critical` 红、`offline` 灰。
+- 接口 `409` 视为“状态已变化”，刷新列表而不是弹错误。
+- 任务详情里 `coach.success_rate` 为 `null` 时显示“暂无历史”，不要显示 0%。
+
+### 7.4 确认页安全要求
+
+- 必须展示完整卡片五要素与风险等级，不能只显示“确认修复”。
+- 必须显示动作名称（如“回滚到最近可用配置并重启”），不能只显示 action 代号。
+- 拒绝按钮与确认按钮同等显眼，不允许做成小字链接。
+- 二维码只在局域网内可访问；演示结束关闭服务。
+
+---
 
 ## 8. 模拟器与环境包
 
 ### 8.1 契约模拟器
 
-模拟器位于 `tools/mock-server`，数据存内存，已实现全部前端 API、命令通道、
-病例库、规则蒸馏和四场景状态流转。
+位置 `tools/mock-server`，内存存储，重启即恢复种子。
 
 ```bash
-npm run dev:mock
+npm run dev:mock     # 4200
 ```
 
-演示开关：
+**种子数据**
+
+| 指纹 | 病例数 | 成功数 | 成功率 |
+|---|---|---|---|
+| `channel:feishu:token-expired` | 37 | 34 | 91.9% |
+| `config:openclaw-json:invalid-json` | 9 | 8 | 88.9% |
+| `skill_loop:daily-report:exec-failed` | 6 | 5 | 83.3% |
+| `subagent:sub-demo-stuck:idle-tokens` | 4 | 4 | 100% |
+
+共 56 条病例、5 条 `active` 规则（含一条 `gateway_down` 级规则）。因此场景 1
+的卡片天然显示“37 个历史病例、91.9%”。
+
+**演示时序**
 
 ```text
-POST /demo/play?scenario=1..4
+POST /demo/play?scenario=N
+  → 立即建任务（diagnosing），模拟器扮演边车
+  → 1.2 秒后 ack + 回诊断卡片（带病例证据）
+  → 用户 confirm → executing
+  → 轮询 200ms 发现 executing → ack 修复命令
+  → 1.5 秒后回 repair_result（ok=true + 自检）
+  → 写病例、可能蒸馏规则
 ```
 
-模拟器扮演边车一侧：注入故障 → 约 1.2 秒 ack 诊断命令并回卡片（带病例证据）
-→ 等待确认 → 约 1.5 秒回修复结果与自检 → 病例入库。同时开关只允许场景 1–4，
-重复触发未结束场景返回 `409`。
+**边界行为**
 
-种子数据包含 37 条飞书渠道历史病例（34 次成功），因此场景 1 的卡片会显示
-“参考 37 个历史病例、成功率 91.9%”。
+- 场景 1–4，重复触发未结束的同指纹任务返回 `409`。
+- 未知场景返回 `400`。
+- `pending_confirm` 30 分钟自动取消。
+- 每 10 秒给 `demo-01` 续心跳，避免演示时掉线。
+- 所有接口无鉴权，仅本机使用。
 
 ### 8.2 隔离 OpenClaw 环境
 
@@ -612,74 +1267,97 @@ POST /demo/play?scenario=1..4
 ./tools/env/up.sh --reset
 ```
 
-脚本特性：
+| 参数/变量 | 默认 | 说明 |
+|---|---|---|
+| `-Port` / `CLAWOPS_GATEWAY_PORT` | 18790 | Gateway 端口 |
+| `-SidecarUrl` / `CLAWOPS_SIDECAR_URL` | `http://127.0.0.1:18791` | 插件指向的边车 |
+| `-InstanceId` / `CLAWOPS_INSTANCE_ID` | demo-01 | 实例标识 |
+| `-Reset` / `--reset` | 关 | 清空 `tools/env/runtime` |
 
-- 固定 OpenClaw `2026.12.1`。
-- 使用 `tools/env/runtime` 独立状态目录，不碰 `~/.openclaw`。
-- Gateway 监听 18790，前台运行，Ctrl+C 停止。
-- 自动挂载并启用本地 `clawops-agent` 插件，配置指向边车 18791。
-- 不注册 Windows 计划任务或登录启动项。
+脚本行为：
 
-边车单独启动：
+- 固定 OpenClaw `2026.12.1`，版本不符直接退出。
+- 状态目录 `tools/env/runtime`，不碰 `~/.openclaw`。
+- 首次运行 `onboard`，安装并启用本地 `clawops-agent` 插件。
+- 不注册计划任务/登录启动项。
+- 前台运行 Gateway，Ctrl+C 停止。
+
+边车单独起：
 
 ```bash
 CLAWOPS_GATEWAY_URL=http://127.0.0.1:18790 npm run dev:sidecar
 ```
 
-当前四个故障开关驱动模拟器闭环。真实故障接线依赖 T03–T07 和 T13–T16，
-不能在赛前演示中冒充已完成。
-
 ### 8.3 异常 OpenClaw 测试镜像
-
-`tools/fixtures/openclaw-test` 提供一个**始终正常启动**的测试实例，故障在部署后
-通过脚本注入：
 
 ```text
 ghcr.io/ly940779256-ux/clawops/openclaw-test:2026.12.1
+digest: sha256:3632920c5cf57e8044f5230ede8cd715932923e4f9c8d77465fb9ce6d9ad324b
 ```
 
-正确复现顺序：
+- 基于官方 OpenClaw `2026.12.1`，约 2.99 GB。
+- 构建时注入 DeepSeek Key 与飞书插件，种子在 `/opt/clawops/seed`。
+- 容器启动永远是正常实例；故障由注入脚本产生。
+- 容器内 Gateway 端口 18789，映射到宿主 18800。
+- 重启容器恢复干净种子。
 
-```text
-正常容器启动 → 健康检查通过 → 执行 inject → 变坏
-→ 测试驱动上报 fault → mock cloud 检测 → 边车诊断动作 → 确认 → 修复结果
+| 场景 | 注入行为 | 结果 |
+|---|---|---|
+| 1 | 写入无效飞书凭据 | 渠道坏，Gateway 仍运行 |
+| 2 | 备份配置、写非法 JSON、`pkill` Gateway | 真实启动失败，进程退出 |
+| 3 | 写标记 + 驱动上报工具循环 | Gateway 正常，驱动发 `fault` |
+| 4 | 写标记 + 驱动上报子任务卡死 | Gateway 正常，驱动发 `fault` |
+
+驱动流程：`fault` → 等 `diagnose` 命令 → ack → `diag_result` → 等确认 →
+`repair` 命令 → ack → `repair_result`（带 verification）。
+
+重建命令（需要 DeepSeek Key，作为 BuildKit secret，不落仓库）：
+
+```powershell
+$keyFile = "$env:TEMP\deepseek-key.txt"
+Set-Content -LiteralPath $keyFile -Value (Read-Host "DeepSeek API Key") -NoNewline
+docker build --secret "id=deepseek_key,src=$keyFile" `
+  -f .\tools\fixtures\openclaw-test\Dockerfile `
+  -t ghcr.io/ly940779256-ux/clawops/openclaw-test:2026.12.1 .
+docker push ghcr.io/ly940779256-ux/clawops/openclaw-test:2026.12.1
+Remove-Item $keyFile
 ```
 
-镜像基于官方 OpenClaw `2026.12.1`，使用构建时生成的 Linux 个人配置种子，不复制
-Windows 的会话、插件二进制或绝对路径。每次重启容器都会从干净种子恢复。
-
-- 场景 1：运行时把飞书凭据改坏，Gateway 仍可运行。
-- 场景 2：运行时写入非法 JSON 并停止 Gateway，产生真实配置故障。
-- 场景 3、4：测试驱动按契约上报确定性故障遥测。
-- 正式插件、边车、云端和模拟器均未修改。
-- 测试镜像包含私有模型 Key，必须在黑客松后轮换且不得公开。
-- 镜像已随契约 v2 重建（驱动发送 `fault` 事件并认领 `diagnose`/`repair` 命令），
-  digest `sha256:3632920c5cf57e8044f5230ede8cd715932923e4f9c8d77465fb9ce6d9ad324b`。
+安全：镜像层内含 Key，**禁止公开**，演示结束后轮换。
 
 ### 8.4 Docker 兜底
-
-私有 GHCR 镜像：
 
 ```text
 ghcr.io/ly940779256-ux/clawops/cloud-server:latest
 ghcr.io/ly940779256-ux/clawops/mock-server:latest
+manifest: sha256:d6d788fc71e0ddfce285ed0c4acf0987c916cdfb14b2eaa08ed7d66d023fb62d
 ```
 
 ```bash
 gh auth token | docker login ghcr.io -u <github-user> --password-stdin
 docker compose pull
 docker compose up -d
+docker compose ps            # 两个 healthy
 docker compose down
 ```
 
-仓库成员也可在本地构建：`docker compose up --build -d`。
+- 镜像约 301 MB，Azure Linux Node 24，两阶段构建，非 root。
+- 云端首启建 v2 表；模拟器启动即可返回 56 条种子病例。
+- 边车**不在**兜底范围：必须跑在用户机器上。
+- Git Bash 下 `docker run -e CLAWOPS_DATA_DIR=/data` 会被路径转换，需
+  `MSYS_NO_PATHCONV=1`（compose 不受影响）。
 
-边车**不在** Docker 兜底范围内：它必须跑在用户机器上，才能守护用户的 Gateway。
+### 8.5 联调矩阵
 
-两个镜像已按契约 v2 重新构建并推送（manifest
-`sha256:4afc822d4a562c46555472f5551cf1012e495c2ab821c8a06d2fb8f4bc7360da`），
-首启建表包含 `cases` 与 `rules`。云端当前只实现 `/health`，完整业务 API 属于
-T08–T11。
+| 组合 | 验证什么 | 不能验证什么 |
+|---|---|---|
+| mock + `/demo/play` | 契约、状态机、命令通道、病例、规则、审计 | 真实采集与修复 |
+| mock + 真实边车（`dev:sidecar`） | 探针检测、心跳、ack、诊断、outbox | 四类行为故障（无钩子） |
+| mock + 测试镜像 | 注入故障、驱动上报、完整闭环 | 正式插件链路 |
+| 云端 Docker + 控制台（T12） | 真实 API 与页面 | 检测规则（T09 未实现） |
+| 隔离环境 + 正式插件（T04 后） | 真实钩子采集 | 云端业务逻辑（未实现） |
+
+---
 
 ## 9. 24 小时黑客松执行
 
@@ -689,7 +1367,7 @@ T08–T11。
 - 插件：五类钩子真实转发。
 - 云端管理平面：接入、存储、5 类检测、状态机、命令通道、审计、病例库、规则蒸馏。
 - 用户界面：状态控制台、诊断卡片（含置信度）、确认按钮、审计页、病例库、手机确认页。
-- 至少 2 个（目标 4 个）故障场景真实可演示，其中场景 2 必须真实体现“Gateway 死了也能修”。
+- 至少 2 个（目标 4 个）故障场景真实可演示，**场景 2 必须真实**。
 
 明确不做：多租户计费、完整 skill 归因、OTel、真实推送、登录权限系统、模型微调。
 
@@ -697,7 +1375,7 @@ T08–T11。
 
 | 编号 | 任务 | 验收 | 工时 | 依赖 |
 |---|---|---|---|---|
-| T03 | 边车守护与传输 | 心跳、outbox、命令轮询、ack、快照全部可用 | 2h | 骨架 |
+| T03 | 边车守护与传输 | 心跳、outbox、命令轮询、ack、快照全部可用；插件能拉起边车 | 2h | 骨架 |
 | T04 | 插件钩子转发 | 五类钩子按契约到达边车，不阻塞 Gateway | 2h | 环境包 |
 | T05 | 边车故障判定 | 钩子数据生成合法指纹，四类故障可上报 | 3h | T03/T04 |
 | T06 | 本地 AI 诊断 | 用户 Key 生成卡片；检索证据；AI 失败静默降级 | 3h | T03 |
@@ -705,7 +1383,7 @@ T08–T11。
 | T08 | 云端接入存储 | 事件去重落库、实例/任务/病例/审计可查 | 3h | 模拟器 |
 | T09 | 检测与状态机 | 5 类规则、命令分发、30 分钟超时取消 | 3h | 模拟器 |
 | T10 | 病例库与蒸馏 | coach 聚合、draft/active 晋升、`/api/cases` `/api/rules` | 2h | T08/T09 |
-| T11 | 前端 API | 契约 3.8 全部接口与 confirm/reject | 2h | 模拟器 |
+| T11 | 前端 API | 契约 3.9 全部接口与 confirm/reject | 2h | 模拟器 |
 | T12 | 控制台前端 | 五页闭环、响应式、二维码 | 4h | 模拟器 |
 | T13 | 场景 1 渠道掉线 | 全链路真实跑通并录屏 | 1h | T03–T07/T09/T12 |
 | T14 | 场景 2 配置与进程 | Gateway 已死，边车仍能回滚并重启 | 1.5h | 同上 |
@@ -727,7 +1405,7 @@ T08–T11。
 H12 后不加功能。任务超期 50% 立即降级，保 4 个场景中的至少 2 个真实可演示。
 场景 2 是边车价值的最强证据，优先级高于场景 3、4。
 
-### 9.4 认领规则
+### 9.4 认领与降级规则
 
 - 现场任务在看板认领；赛前准备项不进入看板。
 - 同一时刻每人只持有一个主线任务。
@@ -735,7 +1413,11 @@ H12 后不加功能。任务超期 50% 立即降级，保 4 个场景中的至�
 - T12 可拆桌面控制台/手机确认页；T07 可按 runbook 拆成并行任务。
 - H12 起联调全员参与。
 
+---
+
 ## 10. 赛前准备验收
+
+### 10.1 验收表
 
 | 项目 | 状态 |
 |---|---|
@@ -747,19 +1429,38 @@ H12 后不加功能。任务超期 50% 立即降级，保 4 个场景中的至�
 | 4 个故障开关 | 完成，驱动模拟器闭环 |
 | 5 套诊断模板 | 完成 |
 | 90/30 秒演示脚本、海报、架构图、README | 完成并渲染检查 |
-| 云端 Docker 兜底 | 完成，两个容器 healthy |
-| 测试镜像驱动 | 完成，镜像已重建为契约 v2 |
+| 云端 Docker 兜底 | 完成，v2 镜像已推送，两个容器 healthy |
+| 测试镜像 | 完成，v2 驱动已重建推送 |
 | 真实 OpenClaw 故障接线 | 不属于赛前准备，现场 T13–T16 |
 
-验收命令：
+### 10.2 命令速查
 
 ```powershell
-npm run typecheck
-npm run dev:mock       # 终端 1
-.\tools\env\inject.ps1 1
-npm run dev:sidecar    # 可选：验证真实边车链路
-.\tools\env\up.ps1     # 终端 2
+npm run typecheck                 # 五个 workspace
+npm run dev:mock                  # 模拟器 4200
+npm run dev:sidecar               # 边车 18791
+.\tools\env\up.ps1 -Reset         # 隔离龙虾 18790
+.\tools\env\inject.ps1 1          # 注入场景 1
+docker compose up -d              # 云端兜底 4100 + 模拟器 4200
 ```
+
+### 10.3 验收用例
+
+| # | 用例 | 步骤 | 期望 |
+|---|---|---|---|
+| 1 | 四场景闭环 | `POST /demo/play?scenario=1..4` → 等 1.8s → confirm → 等 2s | 状态 `succeeded`；审计含 detect/diagnose/confirm/execute/result/case |
+| 2 | 诊断证据 | 场景 1 后查 `/api/tasks/:id` | `evidence.sample_size=37`，`success_rate≈0.919`，`confidence=high` |
+| 3 | 命令通道 | 造新指纹 → 轮询 → ack → 诊断 → 确认 → 轮询 → ack | 两次 ack 均 200；修复命令只在 `executing` 出现 |
+| 4 | 重复 ack | 对同一任务再 ack | `409 command already acknowledged` |
+| 5 | 事件去重 | 同 `boot_id` 重发同 `seq` | `200`，`task_id=null` |
+| 6 | 代际重置 | 换 `boot_id`、`seq` 从 1 开始 | 事件被接受并建任务 |
+| 7 | 非法信封 | 发 v1 事件（无 `boot_id`/`seq`） | `400` |
+| 8 | 规则蒸馏 | 同一新指纹成功 5 次 | 第 3 次出 `draft`，第 5 次 `active` |
+| 9 | 边车探针 | 边车指向不存在的 Gateway | 出现 `gateway_down` 故障与 `guardian` 审计 |
+| 10 | outbox | 停云端 10 秒再恢复 | `outbox_depth` 先增后归零，事件补齐 |
+| 11 | 真实边车修复 | 确认 `gateway_down` 任务 | 任务 `failed`，detail 注明 T07 未实现，病例入库 |
+
+---
 
 ## 11. 演示方法
 
@@ -771,17 +1472,29 @@ npm run dev:sidecar    # 可选：验证真实边车链路
 4. 用户点确认，边车执行并自检，实例恢复绿色。
 5. 打开审计，说明每一步都可追溯；这次修复又变成一条病例。
 
-详细逐字稿见 [演示脚本](demo-scripts.md)，视觉材料见 [架构图](architecture.svg)
+逐字稿见 [演示脚本](demo-scripts.md)，视觉材料见 [架构图](architecture.svg)
 和 [海报](poster.svg)。
 
-### 11.2 演示前检查
+### 11.2 30 秒极简版
+
+“龙虾坏了，不用自己修。”→ 注入 → 卡片带 37 例证据 → 确认 → 恢复 → 审计一闪。
+
+### 11.3 场景 2 加演
+
+Gateway 已死，插件也死了，边车仍能收到卡片、回滚配置、重启并自检。
+“这就是为什么守护逻辑不能写在插件里。”
+
+### 11.4 演示前检查
 
 - 模拟器或云端可访问，数据库与进程正常。
-- 隔离实例 18790 健康，插件状态 loaded；边车 `/health` 返回 ok。
+- 隔离实例 18790 健康，插件状态 loaded；边车 `/health` 返回 `ok`。
 - 手机和笔记本在同一网络或热点。
 - 关闭通知和无关窗口。
 - 准备断网录屏。
-- 确认 AI 不可用时模板能立即接管，置信度显示为 low。
+- 确认 AI 不可用时模板能立即接管，置信度显示为 `low`。
+- 演示数据中的“37 个病例”来自模拟器种子，不要暗示是现场真实积累。
+
+---
 
 ## 12. 协作与交付
 
@@ -795,7 +1508,15 @@ npm run dev:sidecar    # 可选：验证真实边车链路
 
 完整规则见 [CONTRIBUTING](../CONTRIBUTING.md)。
 
-### 12.2 共享资料
+### 12.2 契约变更流程
+
+1. 在群里说明动机与影响面（三端 + 模拟器 + 文档）。
+2. 同时修改 `packages/contract`、`tools/mock-server` 和所有使用方。
+3. 跑 `npm run typecheck` 与四场景验收。
+4. 更新本手册与 ADR（涉及架构决策时）。
+5. 合并后在群里贴契约 diff。
+
+### 12.3 共享资料索引
 
 - 原始产品调研：`docs/source/OpenClaw云端运维托管平台_产品构想与调研报告.docx`
 - 原始实施方案：`docs/source/云端运维托管平台_24小时黑客松实施方案.docx`
@@ -805,11 +1526,14 @@ npm run dev:sidecar    # 可选：验证真实边车链路
 - 模拟器：`tools/mock-server/src/index.ts`
 - 边车：`apps/sidecar/src/`
 - 环境包：`tools/env/`
+- 测试镜像：`tools/fixtures/openclaw-test/`
 
 远端仓库：<https://github.com/ly940779256-ux/clawops>（私有）。
 
-成员由仓库管理员在 GitHub Settings → Collaborators 中邀请。至少在产品文档公开范围
-确定前保持仓库私有。
+成员由仓库管理员在 GitHub Settings → Collaborators 中邀请。至少在产品文档公开
+范围确定前保持仓库私有。
+
+---
 
 ## 13. 非目标
 
@@ -820,6 +1544,103 @@ npm run dev:sidecar    # 可选：验证真实边车链路
 - 完整 skill 级归因算法。
 - 模型微调、云端保存日志原文或模型 Key。
 - 无门禁的规则自动上线。
+- cron 静默失败、成本异常、配置漂移的自动检测（见 4.2.7，属于路线图）。
 - OTel、Prometheus 等完整可观测链路。
 
 任何新增功能先对照本清单。超过 MVP 的想法记录到后续路线，不进入 24 小时范围。
+
+---
+
+## 14. 附录
+
+### 14.1 术语表
+
+| 术语 | 含义 |
+|---|---|
+| 边车 / sidecar | 用户机器上的独立守护进程，负责采集、诊断、修复、自检 |
+| 故障指纹 | `kind:subject:reason` 的结构化标识，病例库的聚合维度 |
+| 病例 / case | 一次修复的结果记录，成功失败都记 |
+| coach | 按指纹聚合的样本量与成功率 |
+| 规则 / rule | 从病例总结出的“这类故障用这个动作”的候选策略，有阶段与门禁 |
+| 守护事件 / guardian | 边车生命周期与探针状态变化的事件 |
+| 命令 / command | 云端下发给边车的 `diagnose` 或 `repair` 指令 |
+| ack | 边车认领命令的动作，保证至少一次投递 |
+| boot_id | 边车状态代际标识，状态目录重建时更新 |
+| outbox | 上报失败事件的本地队列 |
+| 快照 / snapshot | 修复前的配置副本，最多保留 5 份 |
+| 降级 | AI 不可用时静默切换到模板诊断 |
+| 影子规则 / shadow | 预留阶段，用于并行对比，本期不实现 |
+
+### 14.2 数据字典速查
+
+| 结构 | 关键字段 |
+|---|---|
+| 事件 | `instance_id, boot_id, seq, ts, severity, source, type, payload` |
+| 指纹 | `fingerprint, kind, subject, detail` |
+| 任务 | `task_id, signature, status, card, evidence, verification, result_detail` |
+| 病例 | `case_id, signature, action, engine, outcome, verification_ok, elapsed_ms` |
+| coach | `fingerprint, sample_size, success_rate, best_action, case_ids` |
+| 规则 | `rule_id, kind, fingerprint, action, stage, sample_size, success_rate` |
+| 审计 | `kind, summary, detail_json, ts` |
+| 命令 | `kind, command_id, task_id, signature, deadline_ts`（修复命令多 `action`/`action_params`） |
+
+### 14.3 端口与路径速查
+
+| 项 | 值 |
+|---|---|
+| 云端 | `http://127.0.0.1:4100` |
+| 控制台 | `http://127.0.0.1:5173` |
+| 模拟器 | `http://127.0.0.1:4200` |
+| 边车 | `http://127.0.0.1:18791` |
+| 隔离 Gateway | `http://127.0.0.1:18790` |
+| 测试容器 Gateway | `http://127.0.0.1:18800` |
+| 边车状态 | `~/.clawops/sidecar/` |
+| 隔离环境状态 | `tools/env/runtime/` |
+| 云端数据 | `./data/clawops.sqlite`（Docker 内 `/data`） |
+
+### 14.4 常见问题（FAQ）
+
+**为什么不用 WebSocket？**
+24 小时内长轮询足够，服务端实现和调试成本更低；命令通道只需要单向低延迟。
+
+**为什么云端用 SQLite？**
+零运维、单文件、演示可拷贝。多实例聚合在 24 小时内不是瓶颈。
+
+**为什么前端不自己推断原因？**
+诊断必须可审计、可复现。卡片是云端/边车的结论，前端只渲染，避免两套逻辑。
+
+**为什么离线判定是 30 秒？**
+演示节奏需要快速反馈；生产可以调大。阈值是常量，不是硬编码在各处。
+
+**边车被杀掉会怎样？**
+当前需要手动重启；T03 实现由插件拉起与看护。边车不在时上游会看到实例
+`offline` 或心跳过期，不会误建任务。
+
+**为什么修复失败也要写病例？**
+失败样本能降低错误修法的置信度，也是“这个规则不靠谱”的证据。
+
+**为什么规则不自动上线？**
+一条错误规则会影响所有实例。`draft → active` 的样本与成功率门禁是最小成本
+的防护，`retired` 提供回滚。
+
+**边车会不会读到用户聊天？**
+不会。它只读健康状态、工具调用元数据、脱敏错误摘要；`redact.ts` 是出端闸门，
+测试用例覆盖了 Key、Bearer、绝对路径。
+
+**演示时能说自己“会自学习”吗？**
+可以说“从历史病例学习”，不能暗示模型训练或权重更新。措辞见 4.3.4。
+
+### 14.5 变更记录（v1 → v2）
+
+| 项目 | v1 | v2 |
+|---|---|---|
+| 客户端 | 插件承担采集/诊断/修复 | 插件薄转发 + 独立边车 |
+| 事件类型 | `channel_error` / `startup_failure` / `tool_loop` / `subagent_stuck` | 统一 `fault` + `signature` |
+| 新增事件 | — | `guardian` |
+| 去重 | 无 | `(instance_id, boot_id, seq)` |
+| 命令通道 | 只有修复指令，轮询即标记下发 | `diagnose`/`repair` + 显式 ack |
+| 诊断证据 | 无 | `evidence`（样本量、成功率、规则） |
+| 学习能力 | 无 | 病例库 + coach + 规则蒸馏 |
+| 修复判定 | 只看 `ok` | `ok && verification.ok` |
+| 云端表 | instances/events/tasks/audit | 增加 cases/rules，任务与事件扩字段 |
+| 任务编号 | T03–T15 | T03–T18（拆出边车与病例库） |

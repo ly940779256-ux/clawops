@@ -152,7 +152,7 @@ docker compose down
 没有 `gh` 时，使用具备 `read:packages` 权限的 GitHub PAT 登录 GHCR。
 
 > **镜像状态：** `cloud-server:latest` 与 `mock-server:latest` 已按契约 v2 重新构建并
-> 推送（manifest `sha256:4afc822d4a562c46555472f5551cf1012e495c2ab821c8a06d2fb8f4bc7360da`），
+> 推送（manifest `sha256:d6d788fc71e0ddfce285ed0c4acf0987c916cdfb14b2eaa08ed7d66d023fb62d`），
 > 首启建表包含 `cases` 与 `rules`。云端骨架当前只暴露 `/health`，业务 API 属于
 > T08–T11。
 
