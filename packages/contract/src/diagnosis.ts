@@ -1,4 +1,5 @@
 import type { RepairAction } from "./tasks.ts";
+import { REPAIR_ACTIONS } from "./tasks.ts";
 
 export type DiagnosisRisk = "low" | "medium" | "high";
 
@@ -44,3 +45,23 @@ export const ENGINES: readonly DiagnosisEngine[] = [
   "retrieval",
   "template",
 ];
+
+export function isDiagnosisCard(value: unknown): value is DiagnosisCard {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const card = value as Partial<DiagnosisCard>;
+  return (
+    typeof card.title === "string" &&
+    card.title.length > 0 &&
+    typeof card.reason === "string" &&
+    card.reason.length > 0 &&
+    typeof card.impact === "string" &&
+    card.impact.length > 0 &&
+    typeof card.suggestion === "string" &&
+    card.suggestion.length > 0 &&
+    RISKS.includes(card.risk as DiagnosisRisk) &&
+    REPAIR_ACTIONS.includes(card.action as RepairAction) &&
+    Boolean(card.action_params) &&
+    typeof card.action_params === "object" &&
+    !Array.isArray(card.action_params)
+  );
+}

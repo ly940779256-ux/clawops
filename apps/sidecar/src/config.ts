@@ -13,6 +13,7 @@ export interface SidecarConfig {
   pollMs: number;
   modelProvider: string;
   model: string;
+  openclawCommand: string;
   version: string;
 }
 
@@ -41,6 +42,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): SidecarConfig 
     pollMs: positiveNumber(env.CLAWOPS_POLL_MS, 2_000),
     modelProvider: env.CLAWOPS_MODEL_PROVIDER ?? "deepseek",
     model: env.CLAWOPS_MODEL ?? "deepseek-flash",
+    openclawCommand: env.CLAWOPS_OPENCLAW_COMMAND ?? "openclaw",
     version: "0.2.0",
   };
 }

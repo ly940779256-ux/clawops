@@ -1,5 +1,9 @@
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
 interface ClawOpsPluginConfig {
   sidecarUrl?: string;
+  cloudUrl?: string;
   instanceId?: string;
   reportEnabled?: boolean;
   hookTimeoutMs?: number;
@@ -11,6 +15,11 @@ interface OpenClawPluginApi {
     info?: (message: string) => void;
     warn?: (message: string) => void;
   };
+  on?: (
+    name: string,
+    handler: (event: any, context: any) => void | Promise<void>,
+    options?: { timeoutMs?: number },
+  ) => void;
 }
 
 type HookName =
@@ -20,7 +29,8 @@ type HookName =
   | "after_tool_call"
   | "subagent_spawned"
   | "subagent_ended"
-  | "llm_output";
+  | "llm_output"
+  | "message_sent";
 
 export interface HookEnvelope {
   hook: HookName;
@@ -79,6 +89,117 @@ function createForwarder(api: OpenClawPluginApi) {
   };
 }
 
+function registerHooks(
+  api: OpenClawPluginApi,
+  forward: (hook: HookName, data?: Record<string, unknown>) => void,
+): void {
+  if (!api.on) {
+    api.logger?.warn?.("[clawops] host does not expose api.on; only liveness is reported");
+    return;
+  }
+
+  api.on("before_tool_call", (event) => {
+    forward("before_tool_call", {
+      tool_name: event.toolName,
+      tool_kind: event.toolKind,
+      tool_call_id: event.toolCallId,
+      run_id: event.runId,
+      param_keys: Object.keys(event.params ?? {}),
+      skill: event.params?.skill ?? event.params?.skillName,
+    });
+  });
+
+  api.on("after_tool_call", (event) => {
+    forward("after_tool_call", {
+      tool_name: event.toolName,
+      tool_call_id: event.toolCallId,
+      run_id: event.runId,
+      duration_ms: event.durationMs,
+      error: event.error,
+      param_keys: Object.keys(event.params ?? {}),
+      skill: event.params?.skill ?? event.params?.skillName,
+      result_type: event.result === null ? "null" : typeof event.result,
+    });
+  });
+
+  api.on("subagent_spawned", (event) => {
+    forward("subagent_spawned", {
+      child_session_key: event.childSessionKey,
+      agent_id: event.agentId,
+      label: event.label,
+      mode: event.mode,
+      run_id: event.runId,
+      resolved_model: event.resolvedModel,
+      resolved_provider: event.resolvedProvider,
+      thread_requested: event.threadRequested,
+    });
+  });
+
+  api.on("subagent_ended", (event) => {
+    forward("subagent_ended", {
+      target_session_key: event.targetSessionKey,
+      target_kind: event.targetKind,
+      reason: event.reason,
+      outcome: event.outcome,
+      run_id: event.runId,
+      ended_at: event.endedAt,
+      error: event.error,
+    });
+  });
+
+  api.on("llm_output", (event) => {
+    forward("llm_output", {
+      provider: event.provider,
+      model: event.model,
+      run_id: event.runId,
+      session_id: event.sessionId,
+      resolved_ref: event.resolvedRef,
+      usage: event.usage,
+    });
+  });
+
+  api.on("message_sent", (event, context) => {
+    forward("message_sent", {
+      channel_id: context?.channelId,
+      account_id: context?.accountId,
+      success: event.success,
+      error: event.error,
+      message_id: event.messageId,
+      run_id: event.runId,
+    });
+  });
+}
+
+function ensureSidecar(api: OpenClawPluginApi): void {
+  const config = resolveConfig(api);
+  if (!config.sidecarUrl) return;
+
+  void fetch(`${config.sidecarUrl}/health`, {
+    signal: AbortSignal.timeout(1000),
+  })
+    .then((response) => {
+      if (!response.ok) throw new Error("sidecar unavailable");
+    })
+    .catch(() => {
+      const entry = fileURLToPath(
+        new URL("../../sidecar/src/index.ts", import.meta.url),
+      );
+      const child = spawn(process.execPath, [entry], {
+        detached: true,
+        stdio: "ignore",
+        windowsHide: true,
+        env: {
+          ...process.env,
+          CLAWOPS_SIDECAR_URL: config.sidecarUrl,
+          CLAWOPS_CLOUD_URL: config.cloudUrl ?? "http://127.0.0.1:4100",
+          CLAWOPS_INSTANCE_ID: config.instanceId ?? "demo-01",
+        },
+      });
+      child.unref();
+      api.logger?.info?.(`[clawops] sidecar started in detached mode (pid ${child.pid})`);
+    });
+}
+
 const plugin = {
   id: "clawops-agent",
   name: "ClawOps Agent",
@@ -95,16 +216,14 @@ const plugin = {
     );
 
     forward("plugin_loaded", { version: "0.2.0", pid: process.pid });
+    registerHooks(api, forward);
+    ensureSidecar(api);
 
     const heartbeat = setInterval(
       () => forward("plugin_heartbeat", { pid: process.pid }),
       PLUGIN_HEARTBEAT_MS,
     );
     heartbeat.unref?.();
-
-    // TODO(T04): register before_tool_call / after_tool_call /
-    // subagent_spawned / subagent_ended / llm_output through the official
-    // OpenClaw plugin hook API and hand each payload to forward().
   },
 };
 

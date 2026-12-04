@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 import type { SidecarConfig } from "./config.ts";
 
@@ -22,6 +22,59 @@ export async function probeGateway(url: string): Promise<ProbeResult> {
       detail: error instanceof Error ? error.message : "probe failed",
     };
   }
+}
+
+export interface ConfigInspection {
+  valid: boolean;
+  error: string | null;
+}
+
+export function inspectOpenClawConfig(config: SidecarConfig): ConfigInspection {
+  if (!existsSync(config.openclawConfigPath)) {
+    return { valid: true, error: null };
+  }
+  try {
+    JSON.parse(readFileSync(config.openclawConfigPath, "utf8"));
+    return { valid: true, error: null };
+  } catch (error) {
+    return {
+      valid: false,
+      error: error instanceof Error ? error.message : "invalid JSON",
+    };
+  }
+}
+
+export function latestUsableSnapshot(config: SidecarConfig): string | null {
+  const snapshotDir = resolve(config.stateDir, "snapshots");
+  if (!existsSync(snapshotDir)) return null;
+  let current = "";
+  try {
+    current = readFileSync(config.openclawConfigPath, "utf8");
+  } catch {
+    current = "";
+  }
+  const snapshots = readdirSync(snapshotDir)
+    .filter((name) => name.startsWith("snapshot-") && name.endsWith(".json"))
+    .sort()
+    .reverse();
+  for (const name of snapshots) {
+    const path = resolve(snapshotDir, name);
+    const content = readFileSync(path, "utf8");
+    try {
+      JSON.parse(content);
+    } catch {
+      continue;
+    }
+    if (content !== current) return path;
+  }
+  return null;
+}
+
+export function restoreSnapshot(
+  config: SidecarConfig,
+  snapshotPath: string,
+): void {
+  copyFileSync(snapshotPath, config.openclawConfigPath);
 }
 
 export function snapshotConfig(config: SidecarConfig): string | null {

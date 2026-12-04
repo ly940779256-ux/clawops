@@ -26,6 +26,7 @@ function configFor(stateDir: string): SidecarConfig {
     pollMs: 2_000,
     modelProvider: "deepseek",
     model: "deepseek-flash",
+    openclawCommand: "openclaw",
     version: "test",
   };
 }

@@ -14,6 +14,10 @@
         "type": "string",
         "format": "uri"
       },
+      "cloudUrl": {
+        "type": "string",
+        "format": "uri"
+      },
       "instanceId": {
         "type": "string",
         "minLength": 1

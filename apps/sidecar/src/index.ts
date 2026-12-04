@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
 import {
@@ -9,16 +11,20 @@ import {
   type GuardianStage,
   type HeartbeatEvent,
   type RepairResultEvent,
+  type UsageEvent,
 } from "@clawops/contract";
+import { FaultCollector, type FaultCandidate, type HookEnvelope } from "./collector.ts";
 import { loadConfig } from "./config.ts";
 import { diagnose } from "./diagnose.ts";
-import { probeGateway } from "./guardian.ts";
-import { redactEvidence } from "./redact.ts";
+import { inspectOpenClawConfig, probeGateway, snapshotConfig } from "./guardian.ts";
+import { estimatedCostUsd } from "./pricing.ts";
+import { redactEvidence, sanitize } from "./redact.ts";
 import { executeRepair } from "./repair.ts";
 import { Uplink } from "./transport.ts";
 
 const config = loadConfig();
 const uplink = new Uplink(config);
+const collector = new FaultCollector();
 const startedAt = Date.now();
 const port = Number(new URL(config.sidecarUrl).port || 18791);
 
@@ -26,6 +32,8 @@ const nowSec = () => Math.floor(Date.now() / 1000);
 const uptimeSec = () => Math.floor((Date.now() - startedAt) / 1000);
 
 let gatewayOk: boolean | null = null;
+let configFaultKey: string | null = null;
+let lastSnapshotHash = "";
 let lastPluginHookTs = 0;
 const pluginConnected = () => Date.now() - lastPluginHookTs < 60_000;
 
@@ -59,7 +67,7 @@ async function sendHeartbeat(): Promise<void> {
     payload: {
       gateway_ok: gatewayOk === true,
       plugin_connected: pluginConnected(),
-      channels: [],
+      channels: collector.channelHealth(),
       active_sessions: 0,
       sidecar: {
         pid: process.pid,
@@ -74,7 +82,93 @@ async function sendHeartbeat(): Promise<void> {
   await uplink.post(event);
 }
 
+async function reportFault(candidate: FaultCandidate): Promise<void> {
+  const event: FaultEvent = {
+    instance_id: config.instanceId,
+    boot_id: uplink.bootId,
+    seq: uplink.nextSeq(),
+    ts: nowSec(),
+    severity: candidate.severity,
+    source: "sidecar",
+    type: "fault",
+    signature: {
+      ...candidate.signature,
+      detail: sanitize(candidate.signature.detail),
+    },
+    payload: {
+      ...candidate.payload,
+      evidence: redactEvidence(candidate.payload.evidence),
+    },
+  };
+  await uplink.post(event);
+  uplink.markFault(nowSec());
+}
+
+async function reportUsage(data: Record<string, unknown>): Promise<void> {
+  const usage = data.usage;
+  if (!usage || typeof usage !== "object") return;
+  const values = usage as Record<string, unknown>;
+  const input = Number(values.input ?? 0);
+  const output = Number(values.output ?? 0);
+  if (input + output <= 0) return;
+  const model =
+    typeof data.resolved_ref === "string"
+      ? data.resolved_ref
+      : typeof data.model === "string"
+        ? data.model
+        : "unknown";
+  const event: UsageEvent = {
+    instance_id: config.instanceId,
+    boot_id: uplink.bootId,
+    seq: uplink.nextSeq(),
+    ts: nowSec(),
+    severity: "info",
+    source: "sidecar",
+    type: "usage",
+    payload: {
+      model,
+      input_tokens: input,
+      output_tokens: output,
+      estimated_cost_usd: estimatedCostUsd(model, input, output),
+    },
+  };
+  await uplink.post(event);
+}
+
+async function reportConfigFault(detail: string): Promise<void> {
+  await reportFault({
+    severity: "critical",
+    signature: {
+      fingerprint: fingerprintFor("config", "openclaw.json", "invalid json"),
+      kind: "config",
+      subject: "openclaw.json",
+      detail,
+    },
+    payload: {
+      evidence: [detail, config.openclawConfigPath],
+      occurrences: 1,
+      window_sec: Math.max(1, Math.round(config.probeMs / 1000)),
+      attributes: { config_path: config.openclawConfigPath },
+    },
+  });
+}
+
+function captureConfigSnapshot(): void {
+  if (!inspectOpenClawConfig(config).valid) return;
+  let content: string;
+  try {
+    content = readFileSync(config.openclawConfigPath, "utf8");
+  } catch {
+    return;
+  }
+  const hash = createHash("sha256").update(content).digest("hex");
+  if (hash === lastSnapshotHash) return;
+  lastSnapshotHash = hash;
+  snapshotConfig(config);
+}
+
 async function reportGatewayDown(detail: string): Promise<void> {
+  if (!inspectOpenClawConfig(config).valid) return;
   await sendGuardian("gateway_down", detail);
   const event: FaultEvent = {
     instance_id: config.instanceId,
@@ -151,6 +245,19 @@ async function probeLoop(): Promise<void> {
     } else if (wasOk !== false) {
       await reportGatewayDown(result.detail);
     }
+
+    const inspection = inspectOpenClawConfig(config);
+    if (!inspection.valid && configFaultKey !== inspection.error) {
+      configFaultKey = inspection.error;
+      await reportConfigFault(inspection.error ?? "配置文件不是合法 JSON");
+    } else if (inspection.valid) {
+      configFaultKey = null;
+      captureConfigSnapshot();
+    }
+
+    for (const candidate of collector.tick()) {
+      await reportFault(candidate);
+    }
   } catch (error) {
     console.error("[clawops] guardian probe iteration failed", error);
   }
@@ -197,13 +304,27 @@ app.get("/health", (c) =>
 app.post("/hooks/:hook", async (c) => {
   const hook = c.req.param("hook");
   const body = await c.req.json().catch(() => null);
-  if (!body || typeof body !== "object") {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
     return c.json({ error: "invalid hook payload" }, 400);
   }
+  const envelope = body as Partial<HookEnvelope>;
+  if (envelope.instance_id !== config.instanceId) {
+    return c.json({ error: "hook instance mismatch" }, 400);
+  }
+  if (!envelope.data || typeof envelope.data !== "object" || Array.isArray(envelope.data)) {
+    return c.json({ error: "hook data must be an object" }, 400);
+  }
+
   lastPluginHookTs = Date.now();
-  // TODO(T04): turn hook payloads into fault candidates, redact the evidence
-  // and report a `fault` event. Until then hooks only prove plugin liveness.
-  return c.json({ ok: true, hook, collected: false });
+  const candidates = collector.ingest(envelope as HookEnvelope);
+  for (const candidate of candidates) {
+    await reportFault(candidate);
+  }
+  if (hook === "llm_output") {
+    await reportUsage(envelope.data);
+  }
+
+  return c.json({ ok: true, hook, collected: true });
 });
 
 serve({ fetch: app.fetch, port, hostname: "127.0.0.1" }, (info) => {
@@ -224,6 +345,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
 }
 
 await sendGuardian("started", `边车守护进程已启动，v${config.version}`);
+captureConfigSnapshot();
 void probeLoop();
 heartbeatLoop();
 void commandLoop();
