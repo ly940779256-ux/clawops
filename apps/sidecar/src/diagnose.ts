@@ -240,6 +240,16 @@ export async function diagnose(
     confidence: confidenceFor(coach),
   };
 
+  if (ACTION_FOR_KIND[signature.kind] === "notify_only") {
+    return {
+      card: templateCard(signature),
+      engine: "template",
+      evidence,
+      elapsed_ms: Date.now() - started,
+      model: null,
+    };
+  }
+
   const agentOutcome = await diagnoseWithPi(config, signature, evidence, similar);
   if (agentOutcome) return agentOutcome;
 

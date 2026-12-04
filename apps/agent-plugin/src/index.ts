@@ -33,7 +33,15 @@ type HookName =
   | "subagent_spawned"
   | "subagent_ended"
   | "llm_output"
-  | "message_sent";
+  | "message_sent"
+  | "message_received"
+  | "model_call_started"
+  | "model_call_ended"
+  | "message_sending"
+  | "agent_end"
+  | "run_stopped"
+  | "cron_reconciled"
+  | "cron_changed";
 
 export interface HookEnvelope {
   hook: HookName;
@@ -89,6 +97,30 @@ function createForwarder(api: OpenClawPluginApi) {
           `[clawops] sidecar unreachable at ${config.sidecarUrl}; hooks are dropped until it returns`,
         );
       });
+  };
+}
+
+function correlation(event: any, context: any): Record<string, unknown> {
+  return {
+    message_id: event?.messageId ?? context?.messageId,
+    run_id: event?.runId ?? context?.runId,
+    session_key: event?.sessionKey ?? context?.sessionKey,
+    channel_id: context?.channelId,
+  };
+}
+
+function cronJob(value: any): Record<string, unknown> | null {
+  if (!value) return null;
+  return {
+    id: value.id,
+    enabled: value.enabled,
+    state: {
+      nextRunAtMs: value.state?.nextRunAtMs,
+      lastRunStatus: value.state?.lastRunStatus,
+      lastError: value.state?.lastError,
+    },
+    deliveryStatus: value.deliveryStatus ?? value.state?.lastDeliveryStatus,
+    deliverySuppressionReason: value.deliverySuppressionReason ?? value.state?.lastDeliverySuppressionReason,
   };
 }
 
@@ -167,8 +199,84 @@ function registerHooks(
       account_id: context?.accountId,
       success: event.success,
       error: event.error,
-      message_id: event.messageId,
-      run_id: event.runId,
+      ...correlation(event, context),
+    });
+  });
+
+  api.on("message_received", (event, context) => {
+    const metadata = event.metadata ?? {};
+    const isGroup = event.isGroup ?? metadata.isGroup ?? context?.isGroup;
+    const mentioned = event.wasMentioned ?? metadata.wasMentioned ?? context?.wasMentioned;
+    const isCommand = event.isCommand ?? metadata.isCommand ?? event.command ?? metadata.command;
+    const expectedReply = isCommand === true
+      ? false
+      : isGroup === true
+        ? mentioned === true
+        : event.expectedReply !== false && metadata.expectedReply !== false;
+    forward("message_received", {
+      ...correlation(event, context),
+      expected_reply: expectedReply,
+    });
+  });
+
+  api.on("model_call_started", (event, context) => {
+    forward("model_call_started", {
+      ...correlation(event, context),
+      provider: event.provider,
+      model: event.model,
+    });
+  });
+
+  api.on("model_call_ended", (event, context) => {
+    forward("model_call_ended", {
+      ...correlation(event, context),
+      provider: event.provider,
+      model: event.model,
+      outcome: event.outcome,
+      success: event.success ?? !event.error,
+      error: event.error,
+      status: event.status ?? event.statusCode,
+    });
+  });
+
+  api.on("message_sending", (event, context) => {
+    forward("message_sending", correlation(event, context));
+  });
+
+  api.on("agent_end", (event, context) => {
+    forward("agent_end", {
+      ...correlation(event, context),
+      success: event.success ?? !event.error,
+      error: event.error,
+      reply_expected: Array.isArray(event.messages)
+        ? event.messages.some((message: any) => message?.role === "assistant")
+        : undefined,
+    });
+  });
+
+  api.on("run_stopped", (event, context) => {
+    forward("run_stopped", {
+      ...correlation(event, context),
+      run_ids: Array.isArray(event.runIds) ? event.runIds : [],
+    });
+  });
+
+  api.on("cron_reconciled", async (event, context) => {
+    const cron = context?.getCron?.();
+    const jobs = cron ? await cron.list({ includeDisabled: true }) : [];
+    forward("cron_reconciled", {
+      enabled: event.enabled,
+      jobs: jobs.map(cronJob).filter(Boolean),
+    });
+  });
+
+  api.on("cron_changed", (event) => {
+    forward("cron_changed", {
+      reason: event.reason ?? event.action,
+      job: cronJob(event.job),
+      deliveryStatus: event.deliveryStatus,
+      deliverySuppressionReason: event.deliverySuppressionReason,
+      nextRunAtMs: event.nextRunAtMs,
     });
   });
 }
@@ -234,7 +342,15 @@ const plugin = {
     ensureSidecar(api);
 
     const heartbeat = setInterval(
-      () => forward("plugin_heartbeat", { pid: process.pid }),
+      () => {
+        const memory = process.memoryUsage();
+        forward("plugin_heartbeat", {
+          pid: process.pid,
+          rss: memory.rss,
+          heap_used: memory.heapUsed,
+          heap_total: memory.heapTotal,
+        });
+      },
       PLUGIN_HEARTBEAT_MS,
     );
     heartbeat.unref?.();
