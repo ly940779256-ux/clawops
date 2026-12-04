@@ -1,51 +1,61 @@
-import { useState } from "react";
 import { useParams } from "react-router-dom";
-import { api, formatTime, usePolling } from "../api";
+import { api, usePolling } from "../api";
+import { useTaskAction } from "../useTaskAction";
+import { formatTime } from "../lib";
 import { CaseList, TaskPanel } from "../components/TaskPanel";
-import { ErrorNotice, StatusBadge } from "../ui";
+import { TaskStatusNotice } from "../components/TaskStatusNotice";
+import {
+  ErrorNotice,
+  LoadingNotice,
+  StatusBadge,
+  TextLink,
+} from "../ui";
 
 export function ConfirmPage() {
   const { taskId = "" } = useParams();
-  const { data, error, refresh } = usePolling(() => api.task(taskId), 3000);
-  const [busy, setBusy] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
-
-  const act = async (kind: "confirm" | "reject") => {
-    setBusy(true);
-    setActionError(null);
-    try {
-      if (kind === "confirm") await api.confirm(taskId);
-      else await api.reject(taskId);
-      refresh();
-    } catch (caught) {
-      setActionError(caught instanceof Error ? caught.message : "操作失败");
-      refresh();
-    } finally {
-      setBusy(false);
-    }
-  };
+  const { data, error, refresh, mutate } = usePolling(() => api.task(taskId), {
+    intervalMs: 3000,
+    deps: [taskId],
+  });
+  const action = useTaskAction(
+    taskId,
+    (task) =>
+      mutate((previous) => (previous ? { ...previous, ...task } : previous)),
+    refresh,
+  );
 
   return (
-    <div className="min-h-screen bg-ink px-4 py-6 text-slate-100">
-      <div className="mx-auto max-w-xl">
-        <div className="mb-5 text-center">
-          <div className="text-xl font-bold text-white">ClawOps</div>
+    <div className="min-h-dvh bg-ink px-4 py-6 pb-[calc(1.5rem_+_env(safe-area-inset-bottom))] text-slate-100">
+      <main className="mx-auto w-full max-w-xl">
+        <header className="mb-6 text-center">
+          <h1 className="text-xl font-bold text-white">ClawOps</h1>
           <div className="mt-1 text-xs text-slate-400">
             这条修复只会在你自己的机器上执行
           </div>
-        </div>
+        </header>
 
-        {error ? <ErrorNotice message={error} onRetry={refresh} /> : null}
-        {actionError ? <ErrorNotice message={actionError} /> : null}
-        {!data ? (
-          <p className="text-center text-sm text-slate-400">加载中…</p>
-        ) : (
+        {error ? <ErrorNotice message={error} onRetry={refresh} retryLabel="重新加载" /> : null}
+        {error && !data ? (
+          <p className="text-center text-sm text-slate-400">
+            请确认链接完整，或回到控制台重新打开确认页。
+          </p>
+        ) : null}
+        {!data && !error ? (
+          <div className="flex justify-center">
+            <LoadingNotice label="正在加载任务…" />
+          </div>
+        ) : null}
+
+        {data ? (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <StatusBadge status={data.status} />
-              <span className="text-xs text-slate-500">
+              <span className="text-xs tabular-nums text-slate-400">
                 更新于 {formatTime(data.updated_ts)}
               </span>
+            </div>
+            <div className="break-all font-mono text-[11px] text-slate-400">
+              {data.task_id} · {data.instance_id}
             </div>
 
             {data.card ? (
@@ -56,59 +66,51 @@ export function ConfirmPage() {
               />
             ) : (
               <div className="rounded-xl border border-line bg-panel p-4 text-sm text-slate-300">
-                诊断还在进行，请稍后刷新。
+                该任务还没有诊断卡片。
               </div>
             )}
 
+            {action.error ? (
+              <ErrorNotice
+                message={action.error}
+                onRetry={refresh}
+                retryLabel="刷新状态"
+                onDismiss={action.clearError}
+              />
+            ) : null}
+
+            <TaskStatusNotice
+              status={data.status}
+              resultDetail={data.result_detail}
+              verification={data.verification}
+            />
+
             {data.status === "pending_confirm" ? (
-              <div className="space-y-3">
+              <section
+                aria-label="确认操作"
+                aria-busy={action.pending !== null}
+                className="space-y-3"
+              >
                 <button
                   type="button"
-                  disabled={busy}
-                  onClick={() => void act("confirm")}
-                  className="min-h-16 w-full rounded-xl bg-accent px-4 py-3 text-lg font-semibold text-ink disabled:bg-slate-700"
+                  disabled={action.pending !== null}
+                  onClick={() => void action.act("confirm")}
+                  className="flex min-h-14 w-full items-center justify-center rounded-xl bg-accent px-4 py-3 text-base font-semibold text-ink transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 focus-visible:ring-offset-2 focus-visible:ring-offset-ink disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-400"
                 >
-                  确认修复
+                  {action.pending === "confirm" ? "正在确认…" : "确认修复"}
                 </button>
                 <button
                   type="button"
-                  disabled={busy}
-                  onClick={() => void act("reject")}
-                  className="min-h-14 w-full rounded-xl border border-line px-4 py-3 text-base text-slate-200 disabled:text-slate-500"
+                  disabled={action.pending !== null}
+                  onClick={() => void action.act("reject")}
+                  className="flex min-h-14 w-full items-center justify-center rounded-xl border border-slate-500 bg-slate-700 px-4 py-3 text-base font-semibold text-white transition hover:bg-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300/70 focus-visible:ring-offset-2 focus-visible:ring-offset-ink disabled:cursor-not-allowed disabled:border-slate-700 disabled:bg-slate-800 disabled:text-slate-500"
                 >
-                  暂不处理
+                  {action.pending === "reject" ? "正在取消…" : "暂不处理"}
                 </button>
-              </div>
-            ) : null}
-
-            {data.status === "executing" || data.status === "confirmed" ? (
-              <div className="rounded-xl border border-sky-500/40 bg-sky-500/10 p-4 text-sm text-sky-200">
-                已确认，边车正在你的机器上执行修复并自检。
-              </div>
-            ) : null}
-
-            {data.status === "succeeded" ? (
-              <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm text-emerald-200">
-                <div className="font-medium">修复完成并通过自检</div>
-                {data.result_detail ? (
-                  <div className="mt-1 text-xs">{data.result_detail}</div>
-                ) : null}
-              </div>
-            ) : null}
-
-            {data.status === "failed" ? (
-              <div className="rounded-xl border border-red-500/40 bg-red-500/10 p-4 text-sm text-red-200">
-                <div className="font-medium">修复失败</div>
-                {data.result_detail ? (
-                  <div className="mt-1 text-xs">{data.result_detail}</div>
-                ) : null}
-              </div>
-            ) : null}
-
-            {data.status === "cancelled" ? (
-              <div className="rounded-xl border border-line bg-panel p-4 text-sm text-slate-300">
-                你已选择暂不处理，本次任务不会执行任何修复。
-              </div>
+                <p className="text-center text-xs leading-5 text-slate-400">
+                  确认后边车只会在你的机器上执行修复；暂不处理不会做任何修改。
+                </p>
+              </section>
             ) : null}
 
             {data.cases.length > 0 ? (
@@ -118,8 +120,14 @@ export function ConfirmPage() {
               </div>
             ) : null}
           </div>
-        )}
-      </div>
+        ) : null}
+
+        <div className="mt-8 text-center">
+          <TextLink to="/" muted>
+            返回控制台总览
+          </TextLink>
+        </div>
+      </main>
     </div>
   );
 }

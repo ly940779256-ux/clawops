@@ -1,56 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type {
-  CaseCoach,
-  CaseRecord,
-  DetectionRule,
-  RepairTask,
-  TaskStatus,
-  UplinkEvent,
-} from "@clawops/contract";
+import type { RepairTask } from "@clawops/contract";
+import {
+  normalizeAudit,
+  normalizeCase,
+  normalizeInstance,
+  normalizeInstanceEvent,
+  normalizeRule,
+  normalizeStats,
+  normalizeTask,
+  normalizeTaskDetail,
+  type AuditEntry,
+  type InstanceEvent,
+  type InstanceView,
+  type Stats,
+  type TaskDetail,
+} from "./lib";
 
-export interface InstanceView {
-  instance_id: string;
-  status: "online" | "warn" | "critical" | "offline";
-  last_heartbeat_ts: number | null;
-  channels: { name: string; ok: boolean }[];
-  sidecar: {
-    pid: number;
-    version: string;
-    uptime_sec: number;
-    restarts: number;
-    outbox_depth: number;
-    last_fault_ts: number | null;
-    last_seen_ts: number;
-    gateway_ok: boolean;
-    plugin_connected: boolean;
-  } | null;
-  pending_tasks: number;
-}
-
-export interface AuditEntry {
-  id: number;
-  instance_id: string;
-  task_id: string | null;
-  kind: string;
-  summary: string;
-  detail_json: unknown;
-  ts: number;
-}
-
-export interface TaskDetail extends RepairTask {
-  audits: AuditEntry[];
-  cases: CaseRecord[];
-  coach: CaseCoach;
-}
-
-export interface Stats {
-  cases_total: number;
-  success_rate: number | null;
-  signatures_known: number;
-  rules: { active: number; draft: number; shadow: number; retired: number };
-  tasks_total: number;
-  faults_total: number;
-}
+export type { AuditEntry, InstanceEvent, InstanceView, Stats, TaskDetail };
 
 export class ApiError extends Error {
   constructor(
@@ -58,105 +24,211 @@ export class ApiError extends Error {
     message: string,
   ) {
     super(message);
+    this.name = "ApiError";
   }
 }
 
+const SERVER_ERROR_MESSAGES: Record<string, string> = {
+  "task not found": "任务不存在或确认链接已失效",
+  "task is not pending confirmation":
+    "任务已不在待确认状态，可能已在其他设备处理",
+  "instance not found": "实例不存在",
+  "invalid task status": "任务状态筛选无效",
+  "invalid rule stage": "规则阶段筛选无效",
+  "invalid JSON body": "请求格式错误",
+};
+
+function friendlyError(status: number, message: string | undefined): string {
+  if (message) return SERVER_ERROR_MESSAGES[message] ?? message;
+  if (status === 404) return "资源不存在或链接已失效";
+  if (status >= 500) return "云端服务暂时不可用，请稍后重试";
+  return `请求失败（HTTP ${status}）`;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(path, {
-    ...init,
-    headers: { "content-type": "application/json", ...(init?.headers ?? {}) },
-  });
+  const headers = new Headers(init?.headers);
+  headers.set("accept", "application/json");
+  if (init?.body && !headers.has("content-type")) {
+    headers.set("content-type", "application/json");
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(path, { ...init, headers });
+  } catch {
+    throw new ApiError(0, "无法连接云端服务，请确认服务已启动");
+  }
+
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as {
       error?: string;
     } | null;
-    throw new ApiError(response.status, body?.error ?? `HTTP ${response.status}`);
+    throw new ApiError(
+      response.status,
+      friendlyError(response.status, body?.error),
+    );
   }
-  return (await response.json()) as T;
+
+  try {
+    return (await response.json()) as T;
+  } catch {
+    throw new ApiError(response.status, "云端返回了无法解析的数据");
+  }
+}
+
+function listOf<T>(
+  value: unknown,
+  normalize: (entry: unknown, index: number) => T,
+): T[] {
+  return Array.isArray(value) ? value.map(normalize) : [];
+}
+
+function limitOf(value: number, fallback: number): number {
+  if (!Number.isFinite(value)) return fallback;
+  return Math.max(1, Math.min(500, Math.trunc(value)));
 }
 
 export const api = {
-  instances: () => request<InstanceView[]>("/api/instances"),
-  stats: () => request<Stats>("/api/stats"),
-  tasks: (status?: string) =>
-    request<RepairTask[]>(`/api/tasks${status ? `?status=${status}` : ""}`),
-  task: (id: string) => request<TaskDetail>(`/api/tasks/${id}`),
-  confirm: (id: string) =>
-    request<RepairTask>(`/api/tasks/${id}/confirm`, { method: "POST" }),
-  reject: (id: string) =>
-    request<RepairTask>(`/api/tasks/${id}/reject`, { method: "POST" }),
-  audit: (limit = 100) => request<AuditEntry[]>(`/api/audit?limit=${limit}`),
-  cases: (limit = 100) => request<CaseRecord[]>(`/api/cases?limit=${limit}`),
-  rules: () => request<DetectionRule[]>("/api/rules"),
-  events: (instanceId: string, limit = 20) =>
-    request<unknown[]>(`/api/instances/${instanceId}/events?limit=${limit}`),
+  instances: async (): Promise<InstanceView[]> =>
+    listOf(await request<unknown>("/api/instances"), normalizeInstance),
+  stats: async (): Promise<Stats> =>
+    normalizeStats(await request<unknown>("/api/stats")),
+  tasks: async (status?: string): Promise<RepairTask[]> =>
+    listOf(
+      await request<unknown>(
+        `/api/tasks${status ? `?status=${encodeURIComponent(status)}` : ""}`,
+      ),
+      normalizeTask,
+    ),
+  task: async (id: string): Promise<TaskDetail> =>
+    normalizeTaskDetail(
+      await request<unknown>(`/api/tasks/${encodeURIComponent(id)}`),
+      id,
+    ),
+  confirm: async (id: string) =>
+    normalizeTask(
+      await request<unknown>(
+        `/api/tasks/${encodeURIComponent(id)}/confirm`,
+        { method: "POST" },
+      ),
+    ),
+  reject: async (id: string) =>
+    normalizeTask(
+      await request<unknown>(`/api/tasks/${encodeURIComponent(id)}/reject`, {
+        method: "POST",
+      }),
+    ),
+  audit: async (limit = 100): Promise<AuditEntry[]> =>
+    listOf(
+      await request<unknown>(`/api/audit?limit=${limitOf(limit, 100)}`),
+      normalizeAudit,
+    ),
+  cases: async (limit = 100) =>
+    listOf(
+      await request<unknown>(`/api/cases?limit=${limitOf(limit, 100)}`),
+      normalizeCase,
+    ),
+  rules: async () =>
+    listOf(await request<unknown>("/api/rules"), normalizeRule),
+  events: async (instanceId: string, limit = 20): Promise<InstanceEvent[]> =>
+    listOf(
+      await request<unknown>(
+        `/api/instances/${encodeURIComponent(instanceId)}/events?limit=${limitOf(limit, 20)}`,
+      ),
+      normalizeInstanceEvent,
+    ),
 };
 
-export function usePolling<T>(
-  loader: () => Promise<T>,
-  intervalMs = 5000,
-): {
+function messageOf(caught: unknown): string {
+  if (caught instanceof ApiError) return caught.message;
+  if (caught instanceof Error && caught.message) return caught.message;
+  return "请求失败，请稍后重试";
+}
+
+export interface PollingOptions {
+  intervalMs?: number;
+  deps?: readonly unknown[];
+}
+
+export interface PollingResult<T> {
   data: T | null;
   error: string | null;
   loading: boolean;
   refresh: () => void;
-} {
+  mutate: (updater: T | ((previous: T | null) => T | null)) => void;
+}
+
+export function usePolling<T>(
+  loader: () => Promise<T>,
+  options: PollingOptions = {},
+): PollingResult<T> {
+  const { intervalMs = 5000 } = options;
+  const depsKey = JSON.stringify(options.deps ?? []);
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [tick, setTick] = useState(0);
   const loaderRef = useRef(loader);
   loaderRef.current = loader;
+  const generationRef = useRef(0);
+  const depsKeyRef = useRef(depsKey);
 
-  const refresh = useCallback(() => setTick((value) => value + 1), []);
+  const refresh = useCallback(() => {
+    generationRef.current += 1;
+    setError(null);
+    setTick((value) => value + 1);
+  }, []);
+
+  const mutate = useCallback(
+    (updater: T | ((previous: T | null) => T | null)) => {
+      generationRef.current += 1;
+      setData((previous) =>
+        typeof updater === "function"
+          ? (updater as (value: T | null) => T | null)(previous)
+          : updater,
+      );
+      setError(null);
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (depsKeyRef.current === depsKey) return;
+    depsKeyRef.current = depsKey;
+    generationRef.current += 1;
+    setData(null);
+    setError(null);
+    setLoading(true);
+  }, [depsKey]);
 
   useEffect(() => {
     let alive = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
     const run = async () => {
+      const generation = generationRef.current;
       try {
         const next = await loaderRef.current();
-        if (!alive) return;
+        if (!alive || generation !== generationRef.current) return;
         setData(next);
         setError(null);
       } catch (caught) {
-        if (!alive) return;
-        setError(caught instanceof Error ? caught.message : "请求失败");
+        if (!alive || generation !== generationRef.current) return;
+        setError(messageOf(caught));
       } finally {
-        if (alive) setLoading(false);
+        if (alive) {
+          if (generation === generationRef.current) setLoading(false);
+          timer = setTimeout(() => void run(), intervalMs);
+        }
       }
     };
+
     void run();
-    const timer = setInterval(run, intervalMs);
     return () => {
       alive = false;
-      clearInterval(timer);
+      if (timer) clearTimeout(timer);
     };
-  }, [intervalMs, tick]);
+  }, [depsKey, intervalMs, tick]);
 
-  return { data, error, loading, refresh };
+  return { data, error, loading, refresh, mutate };
 }
-
-export function formatTime(ts: number | null | undefined): string {
-  if (!ts) return "—";
-  return new Date(ts * 1000).toLocaleString("zh-CN", {
-    hour12: false,
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  });
-}
-
-export const STATUS_LABEL: Record<TaskStatus, string> = {
-  detected: "已检测",
-  diagnosing: "诊断中",
-  pending_confirm: "待确认",
-  confirmed: "已确认",
-  executing: "执行中",
-  succeeded: "已修复",
-  failed: "失败",
-  cancelled: "已取消",
-};
-
-export type { CaseCoach, CaseRecord, DetectionRule, RepairTask, UplinkEvent };

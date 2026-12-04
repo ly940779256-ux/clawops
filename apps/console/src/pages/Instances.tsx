@@ -1,25 +1,59 @@
 import { Link } from "react-router-dom";
 import { QRCodeSVG } from "qrcode.react";
-import { api, formatTime, STATUS_LABEL, usePolling } from "../api";
-import { Card, ErrorNotice, PageHeader, StatusBadge } from "../ui";
+import { api, usePolling } from "../api";
+import {
+  confirmUrl,
+  formatTime,
+  isLoopbackHost,
+  STATUS_LABEL,
+} from "../lib";
+import {
+  Card,
+  Empty,
+  ErrorNotice,
+  LoadingNotice,
+  PageHeader,
+  StatusBadge,
+  TextLink,
+} from "../ui";
 
 export function InstancesPage() {
-  const { data, error, loading, refresh } = usePolling(async () => {
-    const [instances, tasks] = await Promise.all([
-      api.instances(),
-      api.tasks(),
-    ]);
-    return { instances, tasks };
-  }, 5000);
+  const { data, error, refresh } = usePolling(
+    async () => {
+      const [instances, tasks] = await Promise.all([
+        api.instances(),
+        api.tasks(),
+      ]);
+      return { instances, tasks };
+    },
+    { intervalMs: 5000 },
+  );
+  const origin =
+    typeof window === "undefined" ? "" : window.location.origin;
+  const loopback =
+    typeof window !== "undefined" && isLoopbackHost(window.location.hostname);
 
   return (
     <div>
       <PageHeader
         title="实例管理"
         description="渠道健康、边车状态与手机确认入口"
+        action={
+          data ? (
+            <span className="text-xs tabular-nums text-slate-400">
+              {data.instances.length} 个实例
+            </span>
+          ) : undefined
+        }
       />
       {error ? <ErrorNotice message={error} onRetry={refresh} /> : null}
-      {loading && !data ? <p className="text-sm text-slate-400">加载中…</p> : null}
+      {!data && !error ? <LoadingNotice /> : null}
+      {data && data.instances.length === 0 ? (
+        <Empty>
+          还没有实例接入。启动边车和插件并上报心跳后，实例会自动出现在这里。
+        </Empty>
+      ) : null}
+
       <div className="space-y-4">
         {data?.instances.map((instance) => {
           const pending = data.tasks.filter(
@@ -27,63 +61,108 @@ export function InstancesPage() {
               task.instance_id === instance.instance_id &&
               task.status === "pending_confirm",
           );
+          const qrTask = pending[0];
+          const qrUrl = qrTask ? confirmUrl(qrTask.task_id, origin) : "";
+          const sidecar = instance.sidecar;
           return (
             <Card key={instance.instance_id}>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <span className="font-mono text-base text-white">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <span className="min-w-0 break-all font-mono text-base text-white">
                     {instance.instance_id}
                   </span>
                   <StatusBadge status={instance.status} />
                 </div>
-                <span className="text-xs text-slate-400">
+                <span className="text-xs tabular-nums text-slate-400">
                   最后心跳 {formatTime(instance.last_heartbeat_ts)}
                 </span>
               </div>
 
               <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-                <div>
-                  <div className="text-xs text-slate-500">渠道</div>
+                <div className="min-w-0">
+                  <div className="text-xs text-slate-400">渠道</div>
                   <div className="mt-1 space-y-1 text-sm">
                     {instance.channels.length === 0 ? (
                       <span className="text-slate-400">尚未上报</span>
                     ) : null}
-                    {instance.channels.map((channel) => (
-                      <div key={channel.name} className="text-slate-200">
-                        {channel.ok ? "正常" : "异常"} · {channel.name}
+                    {instance.channels.map((channel, index) => (
+                      <div
+                        key={`${channel.name}-${index}`}
+                        className="break-words text-slate-200"
+                      >
+                        <span
+                          className={
+                            channel.ok ? "text-emerald-300" : "text-red-300"
+                          }
+                        >
+                          {channel.ok ? "正常" : "异常"}
+                        </span>{" "}
+                        · {channel.name}
                       </div>
                     ))}
                   </div>
                 </div>
-                <div>
-                  <div className="text-xs text-slate-500">边车</div>
+                <div className="min-w-0">
+                  <div className="text-xs text-slate-400">边车</div>
                   <div className="mt-1 space-y-1 text-sm text-slate-200">
-                    <div>版本 {instance.sidecar?.version ?? "—"}</div>
-                    <div>重启 {instance.sidecar?.restarts ?? "—"} 次</div>
-                    <div>outbox {instance.sidecar?.outbox_depth ?? "—"}</div>
+                    <div className="break-words">
+                      版本 {sidecar ? sidecar.version : "未上报"}
+                    </div>
+                    <div>重启 {sidecar ? `${sidecar.restarts} 次` : "未上报"}</div>
+                    <div>outbox {sidecar ? sidecar.outbox_depth : "未上报"}</div>
                   </div>
                 </div>
-                <div>
-                  <div className="text-xs text-slate-500">连接</div>
+                <div className="min-w-0">
+                  <div className="text-xs text-slate-400">连接</div>
                   <div className="mt-1 space-y-1 text-sm text-slate-200">
                     <div>
-                      Gateway {instance.sidecar?.gateway_ok ? "健康" : "异常"}
+                      Gateway{" "}
+                      {sidecar
+                        ? sidecar.gateway_ok
+                          ? "健康"
+                          : "异常"
+                        : "未上报"}
                     </div>
                     <div>
                       插件{" "}
-                      {instance.sidecar?.plugin_connected ? "已连接" : "未连接"}
+                      {sidecar
+                        ? sidecar.plugin_connected
+                          ? "已连接"
+                          : "未连接"
+                        : "未上报"}
                     </div>
                     <div>待处理 {instance.pending_tasks}</div>
                   </div>
                 </div>
-                <div>
-                  <div className="text-xs text-slate-500">手机确认</div>
-                  {pending.length > 0 ? (
-                    <div className="mt-2 inline-flex rounded-lg bg-white p-2">
-                      <QRCodeSVG
-                        size={96}
-                        value={`${window.location.origin}/confirm/${pending[0]?.task_id ?? ""}`}
-                      />
+                <div className="min-w-0">
+                  <div className="text-xs text-slate-400">手机确认</div>
+                  {qrTask ? (
+                    <div className="mt-2 space-y-2">
+                      <div className="inline-flex rounded-lg bg-white p-2">
+                        <QRCodeSVG
+                          value={qrUrl}
+                          size={140}
+                          marginSize={4}
+                          title={`确认任务 ${qrTask.task_id}`}
+                        />
+                      </div>
+                      <div className="break-all font-mono text-[11px] text-slate-400">
+                        {qrUrl}
+                      </div>
+                      <div className="break-words text-xs text-slate-300">
+                        首个待确认：{qrTask.card?.title ?? qrTask.task_id}
+                      </div>
+                      {pending.length > 1 ? (
+                        <div className="text-xs text-slate-400">
+                          另有 {pending.length - 1} 个待确认任务，可在下方列表打开。
+                        </div>
+                      ) : null}
+                      {loopback ? (
+                        <div className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[11px] leading-5 text-amber-200">
+                          当前地址是 localhost，手机无法访问。请用局域网 IP
+                          打开控制台后再扫码。
+                        </div>
+                      ) : null}
                     </div>
                   ) : (
                     <div className="mt-2 text-sm text-slate-400">
@@ -95,25 +174,27 @@ export function InstancesPage() {
 
               {pending.length > 0 ? (
                 <div className="mt-4 border-t border-line/60 pt-3">
-                  <div className="text-xs text-slate-500">待确认任务</div>
-                  <div className="mt-2 space-y-2">
+                  <div className="text-xs text-slate-400">待确认任务</div>
+                  <div className="mt-1 space-y-1">
                     {pending.map((task) => (
                       <div
                         key={task.task_id}
-                        className="flex flex-wrap items-center justify-between gap-2 text-sm"
+                        className="flex min-w-0 flex-col gap-1 border-b border-line/30 py-1 last:border-0 sm:flex-row sm:items-center sm:justify-between"
                       >
-                        <Link
-                          to={`/tasks/${task.task_id}`}
-                          className="text-accent"
-                        >
-                          {task.card?.title ?? STATUS_LABEL[task.status]}
-                        </Link>
-                        <Link
-                          to={`/confirm/${task.task_id}`}
-                          className="text-xs text-slate-400"
-                        >
+                        <div className="min-w-0">
+                          <Link
+                            to={`/tasks/${task.task_id}`}
+                            className="inline-flex min-h-11 items-center break-words text-sm text-accent underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 focus-visible:ring-offset-2 focus-visible:ring-offset-ink"
+                          >
+                            {task.card?.title ?? STATUS_LABEL[task.status]}
+                          </Link>
+                          <div className="break-all font-mono text-[11px] text-slate-400">
+                            {task.task_id}
+                          </div>
+                        </div>
+                        <TextLink to={`/confirm/${task.task_id}`} muted>
                           打开确认页
-                        </Link>
+                        </TextLink>
                       </div>
                     ))}
                   </div>

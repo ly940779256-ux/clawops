@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
-import { NavLink, Outlet } from "react-router-dom";
-import type { DiagnosisRisk, TaskStatus } from "@clawops/contract";
+import { Link, NavLink, Outlet } from "react-router-dom";
+import type { DiagnosisRisk } from "@clawops/contract";
+import { api, usePolling } from "./api";
+import { STATUS_LABEL, formatPercent } from "./lib";
 
 const NAV = [
   { to: "/", label: "总览", end: true },
@@ -10,23 +12,48 @@ const NAV = [
   { to: "/instances", label: "实例" },
 ];
 
+const FOCUS_RING =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 focus-visible:ring-offset-2 focus-visible:ring-offset-ink";
+
 export function Layout() {
+  const { data: health, error: healthError } = usePolling(() => api.stats(), {
+    intervalMs: 30000,
+  });
+  const healthState = healthError ? "offline" : health ? "online" : "connecting";
+  const healthStyles = {
+    online: "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
+    offline: "border-red-500/40 bg-red-500/10 text-red-200",
+    connecting: "border-line bg-white/5 text-slate-400",
+  }[healthState];
+  const healthLabel = {
+    online: "云端在线",
+    offline: "云端离线",
+    connecting: "连接中…",
+  }[healthState];
+
   return (
-    <div className="min-h-screen bg-ink text-slate-100">
-      <div className="mx-auto flex min-h-screen max-w-[1500px]">
+    <div className="min-h-dvh bg-ink text-slate-100">
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-panel focus:px-4 focus:py-3 focus:text-sm focus:text-white"
+      >
+        跳到主要内容
+      </a>
+
+      <div className="mx-auto flex min-h-dvh max-w-[1500px]">
         <aside className="hidden w-48 shrink-0 border-r border-line/70 bg-panel/70 px-4 py-6 md:block">
           <div className="mb-8 px-2">
             <div className="text-xl font-bold tracking-wide text-white">ClawOps</div>
             <div className="mt-1 text-xs text-slate-400">云端运维控制台</div>
           </div>
-          <nav className="space-y-1">
+          <nav aria-label="主导航" className="space-y-1">
             {NAV.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
                 end={item.end}
                 className={({ isActive }) =>
-                  `block rounded-lg px-3 py-2 text-sm transition ${
+                  `flex min-h-11 items-center rounded-lg px-3 text-sm transition ${FOCUS_RING} ${
                     isActive
                       ? "bg-accent/15 text-accent"
                       : "text-slate-300 hover:bg-white/5 hover:text-white"
@@ -40,37 +67,61 @@ export function Layout() {
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="flex items-center justify-between border-b border-line/70 bg-panel/60 px-4 py-4 md:px-8">
-            <div>
+          <header className="flex items-center justify-between gap-3 border-b border-line/70 bg-panel/60 px-4 py-4 md:px-8">
+            <div className="min-w-0">
               <div className="text-lg font-semibold text-white md:text-xl">ClawOps</div>
-              <div className="text-xs text-slate-400">本地部署 · 边车守护 · 病例自进化</div>
+              <div className="mt-0.5 text-xs leading-5 text-slate-400">
+                本地部署 · 边车守护 · 病例自进化
+              </div>
             </div>
-            <div className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs text-emerald-300">
-              云端在线
+            <div
+              role="status"
+              aria-live="polite"
+              title="云端 API 连通状态"
+              className={`shrink-0 rounded-full border px-3 py-1 text-xs ${healthStyles}`}
+            >
+              {healthLabel}
             </div>
           </header>
 
-          <main className="flex-1 px-4 py-5 pb-24 md:px-8 md:py-7 md:pb-8">
+          <main id="main" tabIndex={-1} className="flex-1 px-4 py-5 pb-28 md:px-8 md:py-7 md:pb-8">
             <Outlet />
           </main>
         </div>
       </div>
 
-      <nav className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-line bg-panel/95 backdrop-blur md:hidden">
-        {NAV.map((item) => (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            end={item.end}
-            className={({ isActive }) =>
-              `py-3 text-center text-xs ${
-                isActive ? "text-accent" : "text-slate-400"
-              }`
-            }
-          >
-            {item.label}
-          </NavLink>
-        ))}
+      <nav
+        aria-label="主导航"
+        className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-panel/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+      >
+        <div className="grid grid-cols-5">
+          {NAV.map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.end}
+              className={({ isActive }) =>
+                `flex min-h-12 flex-col items-center justify-center gap-1 border-t-2 px-1 text-xs transition ${FOCUS_RING} ${
+                  isActive
+                    ? "border-accent text-accent"
+                    : "border-transparent text-slate-400 hover:text-slate-200"
+                }`
+              }
+            >
+              {({ isActive }) => (
+                <>
+                  <span
+                    aria-hidden="true"
+                    className={`h-1 w-1 rounded-full ${
+                      isActive ? "bg-accent" : "bg-transparent"
+                    }`}
+                  />
+                  <span>{item.label}</span>
+                </>
+              )}
+            </NavLink>
+          ))}
+        </div>
       </nav>
     </div>
   );
@@ -82,19 +133,46 @@ export function PageHeader({
   action,
 }: {
   title: string;
-  description?: string;
+  description?: ReactNode;
   action?: ReactNode;
 }) {
   return (
     <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-      <div>
+      <div className="min-w-0">
         <h1 className="text-xl font-bold text-white md:text-2xl">{title}</h1>
         {description ? (
-          <p className="mt-1 text-sm text-slate-400">{description}</p>
+          <div className="mt-1 break-words text-sm text-slate-400">
+            {description}
+          </div>
         ) : null}
       </div>
       {action}
     </div>
+  );
+}
+
+export function TextLink({
+  to,
+  children,
+  muted = false,
+  className = "",
+}: {
+  to: string;
+  children: ReactNode;
+  muted?: boolean;
+  className?: string;
+}) {
+  return (
+    <Link
+      to={to}
+      className={`inline-flex min-h-11 items-center gap-1 text-sm underline-offset-4 transition ${FOCUS_RING} ${
+        muted
+          ? "text-slate-400 hover:text-slate-200 hover:underline"
+          : "text-accent hover:underline"
+      } ${className}`}
+    >
+      {children}
+    </Link>
   );
 }
 
@@ -107,17 +185,36 @@ export function Card({
 }) {
   return (
     <div
-      className={`rounded-xl border border-line/70 bg-panel/70 p-4 shadow-lg shadow-black/10 ${className}`}
+      className={`min-w-0 rounded-xl border border-line/70 bg-panel/70 p-4 shadow-lg shadow-black/10 ${className}`}
     >
       {children}
     </div>
   );
 }
 
-export function Empty({ children }: { children: ReactNode }) {
+export function Empty({
+  children,
+  action,
+}: {
+  children: ReactNode;
+  action?: ReactNode;
+}) {
   return (
     <div className="rounded-xl border border-dashed border-line/70 px-4 py-12 text-center text-sm text-slate-400">
       {children}
+      {action ? <div className="mt-4 flex justify-center">{action}</div> : null}
+    </div>
+  );
+}
+
+export function LoadingNotice({ label = "加载中…" }: { label?: string }) {
+  return (
+    <div role="status" className="flex items-center gap-2 text-sm text-slate-400">
+      <span
+        aria-hidden="true"
+        className="h-2 w-2 animate-pulse rounded-full bg-accent motion-reduce:animate-none"
+      />
+      {label}
     </div>
   );
 }
@@ -125,27 +222,57 @@ export function Empty({ children }: { children: ReactNode }) {
 export function ErrorNotice({
   message,
   onRetry,
+  retryLabel = "重试",
+  onDismiss,
 }: {
   message: string;
   onRetry?: () => void;
+  retryLabel?: string;
+  onDismiss?: () => void;
 }) {
   return (
-    <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-200">
-      <span>请求失败：{message}</span>
-      {onRetry ? (
-        <button
-          type="button"
-          onClick={onRetry}
-          className="rounded border border-red-400/40 px-2 py-1 text-xs"
-        >
-          重试
-        </button>
+    <div
+      role="alert"
+      className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-200"
+    >
+      <span className="min-w-0 break-words">请求失败：{message}</span>
+      {onRetry || onDismiss ? (
+        <span className="flex shrink-0 items-center gap-1">
+          {onRetry ? (
+            <button
+              type="button"
+              onClick={onRetry}
+              className={`min-h-11 rounded border border-red-400/40 px-3 text-xs hover:bg-red-500/10 ${FOCUS_RING}`}
+            >
+              {retryLabel}
+            </button>
+          ) : null}
+          {onDismiss ? (
+            <button
+              type="button"
+              onClick={onDismiss}
+              aria-label="关闭错误提示"
+              className={`min-h-11 rounded px-3 text-xs text-red-200/80 hover:bg-red-500/10 ${FOCUS_RING}`}
+            >
+              关闭
+            </button>
+          ) : null}
+        </span>
       ) : null}
     </div>
   );
 }
 
-export function StatusBadge({ status }: { status: TaskStatus | string }) {
+const BADGE_LABEL: Record<string, string> = {
+  ...STATUS_LABEL,
+  online: "在线",
+  warn: "告警",
+  critical: "严重",
+  offline: "离线",
+  unknown: "未知",
+};
+
+export function StatusBadge({ status }: { status: string }) {
   const styles: Record<string, string> = {
     online: "border-emerald-500/40 bg-emerald-500/10 text-emerald-300",
     succeeded: "border-emerald-500/40 bg-emerald-500/10 text-emerald-300",
@@ -159,28 +286,15 @@ export function StatusBadge({ status }: { status: TaskStatus | string }) {
     failed: "border-red-500/40 bg-red-500/10 text-red-300",
     cancelled: "border-slate-500/40 bg-slate-500/10 text-slate-400",
     offline: "border-slate-600 bg-slate-800 text-slate-400",
-  };
-  const labels: Record<string, string> = {
-    online: "在线",
-    warn: "告警",
-    critical: "严重",
-    offline: "离线",
-    succeeded: "已修复",
-    failed: "失败",
-    cancelled: "已取消",
-    pending_confirm: "待确认",
-    diagnosing: "诊断中",
-    executing: "执行中",
-    confirmed: "已确认",
-    detected: "已检测",
+    unknown: "border-slate-600 bg-slate-800 text-slate-400",
   };
   return (
     <span
-      className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs ${
+      className={`inline-flex shrink-0 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs ${
         styles[status] ?? styles.detected
       }`}
     >
-      {labels[status] ?? status}
+      {BADGE_LABEL[status] ?? status}
     </span>
   );
 }
@@ -192,11 +306,19 @@ export function RiskBadge({ risk }: { risk: DiagnosisRisk }) {
     high: "border-red-500/40 bg-red-500/10 text-red-300",
   };
   return (
-    <span className={`rounded-full border px-2.5 py-0.5 text-xs ${styles[risk]}`}>
+    <span
+      className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs ${styles[risk]}`}
+    >
       风险：{risk === "low" ? "低" : risk === "medium" ? "中" : "高"}
     </span>
   );
 }
+
+const CONFIDENCE_LABEL: Record<string, string> = {
+  high: "高",
+  medium: "中",
+  low: "低",
+};
 
 export function EvidenceLine({
   sampleSize,
@@ -210,10 +332,10 @@ export function EvidenceLine({
   if (sampleSize === 0) {
     return <span className="text-xs text-slate-400">暂无历史病例，使用模板诊断</span>;
   }
-  const rate = successRate === null ? "—" : `${(successRate * 100).toFixed(1)}%`;
   return (
     <span className="text-xs text-sky-300">
-      {sampleSize} 个类似病例，成功率 {rate} · 置信度 {confidence}
+      {sampleSize} 个类似病例，成功率 {formatPercent(successRate)} · 置信度{" "}
+      {CONFIDENCE_LABEL[confidence] ?? confidence}
     </span>
   );
 }
@@ -242,7 +364,7 @@ export function ProgressButton({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className={`min-h-11 rounded-lg px-4 py-2 text-sm font-medium transition ${styles}`}
+      className={`min-h-11 rounded-lg px-4 py-2 text-sm font-medium transition disabled:cursor-not-allowed ${FOCUS_RING} ${styles}`}
     >
       {children}
     </button>
