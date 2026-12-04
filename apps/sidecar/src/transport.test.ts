@@ -23,10 +23,12 @@ function configFor(stateDir: string): SidecarConfig {
     openclawConfigPath: resolve(stateDir, "openclaw.json"),
     heartbeatMs: 10_000,
     probeMs: 5_000,
+    channelProbeMs: 30_000,
     pollMs: 2_000,
     modelProvider: "deepseek",
     model: "deepseek-flash",
     openclawCommand: "openclaw",
+    openclawEntry: "",
     version: "test",
   };
 }

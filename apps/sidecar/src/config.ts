@@ -10,10 +10,12 @@ export interface SidecarConfig {
   openclawConfigPath: string;
   heartbeatMs: number;
   probeMs: number;
+  channelProbeMs: number;
   pollMs: number;
   modelProvider: string;
   model: string;
   openclawCommand: string;
+  openclawEntry: string;
   version: string;
 }
 
@@ -41,10 +43,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): SidecarConfig 
     ),
     heartbeatMs: positiveNumber(env.CLAWOPS_HEARTBEAT_MS, 10_000),
     probeMs: positiveNumber(env.CLAWOPS_PROBE_MS, 5_000),
+    channelProbeMs: positiveNumber(env.CLAWOPS_CHANNEL_PROBE_MS, 30_000),
     pollMs: positiveNumber(env.CLAWOPS_POLL_MS, 2_000),
     modelProvider: env.CLAWOPS_MODEL_PROVIDER ?? "deepseek",
     model: env.CLAWOPS_MODEL ?? "deepseek-flash",
     openclawCommand: env.CLAWOPS_OPENCLAW_COMMAND ?? "openclaw",
+    openclawEntry: env.CLAWOPS_OPENCLAW_ENTRY ?? "",
     version: "0.2.0",
   };
 }

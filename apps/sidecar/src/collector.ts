@@ -138,34 +138,9 @@ export class FaultCollector {
     if (hook === "message_sent") {
       const channel = text(data.channel_id, "unknown-channel");
       if (data.success === false) {
-        const error = text(data.error, "消息发送失败");
-        this.channels.set(channel, false);
-        let window = this.channelFailures.get(channel);
-        if (!window || now - window.startedAt > CHANNEL_WINDOW_SEC * 1000) {
-          window = { count: 0, startedAt: now, emitted: false, lastError: error };
-          this.channelFailures.set(channel, window);
-        }
-        window.count += 1;
-        window.lastError = error;
-        if (!window.emitted) {
-          window.emitted = true;
-          const reason = /401|token|auth|permission|expired/i.test(error)
-            ? "token expired"
-            : "message send failed";
-          candidates.push(
-            this.candidate(
-              "channel",
-              channel,
-              reason,
-              error,
-              "warn",
-              window.count,
-              Math.max(1, Math.round((now - window.startedAt) / 1000)),
-              { channel: channelLabel(channel) },
-              [error],
-            ),
-          );
-        }
+        candidates.push(
+          ...this.channelFailure(channel, text(data.error, "消息发送失败")),
+        );
       } else if (data.success === true) {
         this.channels.set(channel, true);
       }
@@ -207,6 +182,47 @@ export class FaultCollector {
     }
 
     return candidates;
+  }
+
+  private channelFailure(
+    channel: string,
+    error: string,
+  ): FaultCandidate[] {
+    const now = this.now();
+    this.channels.set(channel, false);
+    let window = this.channelFailures.get(channel);
+    if (!window || now - window.startedAt > CHANNEL_WINDOW_SEC * 1000) {
+      window = { count: 0, startedAt: now, emitted: false, lastError: error };
+      this.channelFailures.set(channel, window);
+    }
+    window.count += 1;
+    window.lastError = error;
+    if (window.emitted) return [];
+    window.emitted = true;
+    const reason = /401|token|auth|permission|expired/i.test(error)
+      ? "token expired"
+      : "channel unavailable";
+    return [
+      this.candidate(
+        "channel",
+        channel,
+        reason,
+        error,
+        "warn",
+        window.count,
+        Math.max(1, Math.round((now - window.startedAt) / 1000)),
+        { channel: channelLabel(channel) },
+        [error],
+      ),
+    ];
+  }
+
+  ingestChannelProbe(channel: string, error: string): FaultCandidate[] {
+    return this.channelFailure(channel, error);
+  }
+
+  markChannelHealthy(channel: string): void {
+    this.channels.set(channel, true);
   }
 
   tick(): FaultCandidate[] {

@@ -1,4 +1,5 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { SidecarConfig } from "./config.ts";
 
@@ -44,28 +45,91 @@ export function inspectOpenClawConfig(config: SidecarConfig): ConfigInspection {
   }
 }
 
+const BAD_CHANNELS_FILE = "bad-channels.json";
+
+function snapshotDir(config: SidecarConfig): string {
+  return resolve(config.stateDir, "snapshots");
+}
+
+function channelsHash(content: string): string | null {
+  try {
+    const parsed = JSON.parse(content) as { channels?: unknown };
+    if (!parsed.channels) return null;
+    return createHash("sha256")
+      .update(JSON.stringify(parsed.channels))
+      .digest("hex");
+  } catch {
+    return null;
+  }
+}
+
+function readBadHashes(config: SidecarConfig): Set<string> {
+  const path = resolve(config.stateDir, BAD_CHANNELS_FILE);
+  if (!existsSync(path)) return new Set();
+  try {
+    const parsed = JSON.parse(readFileSync(path, "utf8")) as unknown;
+    return new Set(Array.isArray(parsed) ? parsed.map(String) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function writeBadHashes(config: SidecarConfig, hashes: Set<string>): void {
+  mkdirSync(config.stateDir, { recursive: true });
+  writeFileSync(
+    resolve(config.stateDir, BAD_CHANNELS_FILE),
+    JSON.stringify([...hashes]),
+  );
+}
+
+export function markBadChannelConfig(config: SidecarConfig): void {
+  try {
+    const hash = channelsHash(readFileSync(config.openclawConfigPath, "utf8"));
+    if (!hash) return;
+    const hashes = readBadHashes(config);
+    hashes.add(hash);
+    writeBadHashes(config, hashes);
+  } catch {
+    return;
+  }
+}
+
+export function markChannelConfigHealthy(config: SidecarConfig): void {
+  try {
+    const hash = channelsHash(readFileSync(config.openclawConfigPath, "utf8"));
+    if (!hash) return;
+    const hashes = readBadHashes(config);
+    if (hashes.delete(hash)) writeBadHashes(config, hashes);
+  } catch {
+    return;
+  }
+}
+
 export function latestUsableSnapshot(config: SidecarConfig): string | null {
-  const snapshotDir = resolve(config.stateDir, "snapshots");
-  if (!existsSync(snapshotDir)) return null;
+  const directory = snapshotDir(config);
+  if (!existsSync(directory)) return null;
   let current = "";
   try {
     current = readFileSync(config.openclawConfigPath, "utf8");
   } catch {
     current = "";
   }
-  const snapshots = readdirSync(snapshotDir)
+  const badHashes = readBadHashes(config);
+  const snapshots = readdirSync(directory)
     .filter((name) => name.startsWith("snapshot-") && name.endsWith(".json"))
     .sort()
     .reverse();
   for (const name of snapshots) {
-    const path = resolve(snapshotDir, name);
-    const content = readFileSync(path, "utf8");
+    const content = readFileSync(resolve(directory, name), "utf8");
     try {
       JSON.parse(content);
     } catch {
       continue;
     }
-    if (content !== current) return path;
+    if (content === current) continue;
+    const hash = channelsHash(content);
+    if (hash && badHashes.has(hash)) continue;
+    return resolve(directory, name);
   }
   return null;
 }

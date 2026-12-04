@@ -4,6 +4,7 @@ import type {
   VerificationCheck,
 } from "@clawops/contract";
 import type { SidecarConfig } from "./config.ts";
+import { probeChannels } from "./channels.ts";
 import {
   inspectOpenClawConfig,
   latestUsableSnapshot,
@@ -160,6 +161,24 @@ async function reconnectChannel(
         ? `${channel} 已重新启动`
         : sanitize(start.stderr || start.stdout || `exit ${start.code}`),
   });
+  await sleep(2000);
+  let probed = (await probeChannels(config)).find(
+    (probe) => probe.id === channel,
+  );
+  for (let attempt = 0; attempt < 9 && probed?.ok !== true; attempt += 1) {
+    await sleep(2000);
+    probed = (await probeChannels(config)).find(
+      (probe) => probe.id === channel,
+    );
+  }
+  const channelOk = probed?.ok === true;
+  checks.push({
+    name: "渠道探测",
+    ok: channelOk,
+    detail: channelOk
+      ? "channels status --probe 通过"
+      : sanitize(probed?.error ?? "渠道未出现在探测结果中"),
+  });
   checks.push({
     name: "Gateway 健康",
     ok: gatewayOk,
@@ -172,7 +191,7 @@ async function reconnectChannel(
     detail: configValid ? "openclaw.json 是合法 JSON" : "配置不是合法 JSON",
   });
 
-  const ok = start.code === 0 && gatewayOk && configValid;
+  const ok = start.code === 0 && channelOk && gatewayOk && configValid;
   return finish(
     startedAt,
     ok,

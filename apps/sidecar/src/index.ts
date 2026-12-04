@@ -14,9 +14,16 @@ import {
   type UsageEvent,
 } from "@clawops/contract";
 import { FaultCollector, type FaultCandidate, type HookEnvelope } from "./collector.ts";
+import { probeChannels } from "./channels.ts";
 import { loadConfig } from "./config.ts";
 import { diagnose } from "./diagnose.ts";
-import { inspectOpenClawConfig, probeGateway, snapshotConfig } from "./guardian.ts";
+import {
+  inspectOpenClawConfig,
+  markBadChannelConfig,
+  markChannelConfigHealthy,
+  probeGateway,
+  snapshotConfig,
+} from "./guardian.ts";
 import { estimatedCostUsd } from "./pricing.ts";
 import { redactEvidence, sanitize } from "./redact.ts";
 import { executeRepair } from "./repair.ts";
@@ -34,6 +41,8 @@ const uptimeSec = () => Math.floor((Date.now() - startedAt) / 1000);
 let gatewayOk: boolean | null = null;
 let configFaultKey: string | null = null;
 let lastSnapshotHash = "";
+let lastChannelProbeAt = 0;
+let channelProbeInFlight = false;
 let lastPluginHookTs = 0;
 const pluginConnected = () => Date.now() - lastPluginHookTs < 60_000;
 
@@ -167,6 +176,41 @@ function captureConfigSnapshot(): void {
   snapshotConfig(config);
 }
 
+async function probeChannelHealth(): Promise<void> {
+  if (channelProbeInFlight || Date.now() - lastChannelProbeAt < config.channelProbeMs) {
+    return;
+  }
+  channelProbeInFlight = true;
+  lastChannelProbeAt = Date.now();
+  try {
+    const probes = await probeChannels(config);
+    for (const probe of probes) {
+      if (probe.ok) {
+        collector.markChannelHealthy(probe.id);
+        continue;
+      }
+      const candidates = collector.ingestChannelProbe(
+        probe.id,
+        probe.error ?? "渠道不可用",
+      );
+      for (const candidate of candidates) {
+        await reportFault(candidate);
+      }
+    }
+    if (probes.length > 0) {
+      if (probes.some((probe) => !probe.ok)) {
+        markBadChannelConfig(config);
+      } else {
+        markChannelConfigHealthy(config);
+      }
+    }
+  } catch (error) {
+    console.warn("[clawops] channel probe failed", error);
+  } finally {
+    channelProbeInFlight = false;
+  }
+}
+
 async function reportGatewayDown(detail: string): Promise<void> {
   if (!inspectOpenClawConfig(config).valid) return;
   await sendGuardian("gateway_down", detail);
@@ -258,6 +302,8 @@ async function probeLoop(): Promise<void> {
     for (const candidate of collector.tick()) {
       await reportFault(candidate);
     }
+
+    await probeChannelHealth();
   } catch (error) {
     console.error("[clawops] guardian probe iteration failed", error);
   }
