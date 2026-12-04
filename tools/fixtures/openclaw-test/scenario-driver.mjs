@@ -155,7 +155,7 @@ async function ackCommand(taskId, commandId) {
   return request(`/api/commands/${encodeURIComponent(taskId)}/ack`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ command_id: commandId }),
+    body: JSON.stringify({ command_id: commandId, instance_id: instanceId }),
   });
 }
 

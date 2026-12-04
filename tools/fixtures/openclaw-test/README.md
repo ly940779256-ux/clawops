@@ -15,9 +15,9 @@ start a normal OpenClaw container
 ```
 
 > **Contract v2:** the image and driver both target contract v2 (`fault` events
-> with signatures, `diagnose | repair` commands with ack). The published
-> `2026.12.1` image is rebuilt from this directory, digest
-> `sha256:3632920c5cf57e8044f5230ede8cd715932923e4f9c8d77465fb9ce6d9ad324b`.
+> with signatures, `diagnose | repair` commands with ack). The chunked upload is
+> published as digest
+> `sha256:8175c0982131dd255eb83098c064f91fda6d55535db753d5164e8dde9910ad2c`.
 
 The image is always normal at boot. It is not pre-broken and does not inject a
 fault in its entrypoint.
@@ -130,3 +130,31 @@ docker push "${image}:2026.12.1"
 Remove-Item $keyFile
 Remove-Variable key
 ```
+
+### Resumable upload when the registry times out
+
+`docker push` uses one large request per layer and can time out behind a proxy.
+The repository also provides `tools/oci-chunked-push.mjs`, which exports an OCI
+layout, uploads blobs in 4 MiB chunks, retries only the failed chunk, resumes
+from `upload-state.json`, and skips blobs that already exist remotely.
+
+```powershell
+$layout = "$env:TEMP\clawops-oci"
+New-Item -ItemType Directory -Force $layout | Out-Null
+docker buildx build --provenance=false `
+  --secret "id=deepseek_key,src=$keyFile" `
+  -f .\tools\fixtures\openclaw-test\Dockerfile `
+  --output "type=oci,dest=$env:TEMP\clawops-openclaw-test.tar" `
+  -t "${image}:2026.12.1" .
+tar -xf "$env:TEMP\clawops-openclaw-test.tar" -C $layout
+$env:GHCR_TOKEN = gh auth token
+$env:GHCR_USER = "ly940779256-ux"
+node tools/oci-chunked-push.mjs `
+  --layout $layout `
+  --image "${image}:2026.12.1" `
+  --state "$env:TEMP\clawops-upload-state.json"
+```
+
+If the process stops, rerun the same command with the same layout and state
+file. The token is read from the environment and is not written into the OCI
+layout or checkpoint file.

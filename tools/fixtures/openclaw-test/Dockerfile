@@ -9,9 +9,17 @@ ENV CLAWOPS_CLOUD_URL=http://host.docker.internal:4200
 RUN mkdir -p /opt/clawops/seed /opt/clawops/seed-workspace
 
 RUN --mount=type=secret,id=deepseek_key,required=true \
-    openclaw plugins install @openclaw/deepseek-provider --accept-capabilities \
-    && openclaw plugins install @openclaw/feishu --accept-capabilities \
-    && DEEPSEEK_API_KEY="$(cat /run/secrets/deepseek_key)" \
+    openclaw plugins install @openclaw/deepseek-provider --accept-capabilities
+
+RUN --mount=type=secret,id=deepseek_key,required=true \
+    openclaw plugins install @openclaw/feishu --accept-capabilities \
+    && rm -rf \
+      /opt/clawops/seed/extensions/feishu/node_modules/@larksuiteoapi/node-sdk/types \
+      /opt/clawops/seed/extensions/feishu/node_modules/@larksuiteoapi/node-sdk/es \
+      /opt/clawops/seed/extensions/feishu/node_modules/zod/src
+
+RUN --mount=type=secret,id=deepseek_key,required=true \
+    DEEPSEEK_API_KEY="$(cat /run/secrets/deepseek_key)" \
        openclaw onboard \
          --non-interactive --accept-risk --mode local \
          --auth-choice deepseek-api-key --deepseek-api-key "$DEEPSEEK_API_KEY" \

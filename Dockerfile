@@ -9,7 +9,7 @@ COPY apps/cloud-server/package.json apps/cloud-server/package.json
 COPY apps/agent-plugin/package.json apps/agent-plugin/package.json
 COPY apps/sidecar/package.json apps/sidecar/package.json
 COPY tools/mock-server/package.json tools/mock-server/package.json
-RUN npm ci --omit=dev \
+RUN npm ci --omit=dev --workspace @clawops/cloud-server --workspace @clawops/mock-server \
   && PREBUILD="linux-$(node -p process.arch).node" \
   && find node_modules/better-sqlite3/prebuilds -type f ! -name "$PREBUILD" -delete \
   && rm -rf node_modules/better-sqlite3/deps \
@@ -30,8 +30,6 @@ COPY --from=dependencies /app/node_modules node_modules
 COPY package.json package-lock.json ./
 COPY packages/contract packages/contract
 COPY apps/cloud-server apps/cloud-server
-COPY apps/agent-plugin apps/agent-plugin
-COPY apps/sidecar apps/sidecar
 COPY tools/mock-server tools/mock-server
 
 RUN echo "clawops:x:10001:10001:ClawOps:/tmp:/sbin/nologin" >> /etc/passwd \
