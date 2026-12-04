@@ -1,0 +1,28 @@
+{
+  "id": "fault-driver",
+  "name": "ClawOps Fault Driver",
+  "description": "Test-only tools that fail or block on purpose so the ClawOps sidecar can observe real OpenClaw hooks.",
+  "version": "0.1.0",
+  "activation": {
+    "onStartup": true
+  },
+  "contracts": {
+    "tools": ["fault_probe", "fault_sleep"]
+  },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "failureMessage": {
+        "type": "string",
+        "description": "Error text returned by fault_probe."
+      },
+      "maxSleepSeconds": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 600,
+        "description": "Upper bound accepted by fault_sleep."
+      }
+    }
+  }
+}

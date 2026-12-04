@@ -1,0 +1,10 @@
+{
+  "name": "@clawops/fault-driver",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Test-only OpenClaw tools that fail or block on purpose, so ClawOps can observe real hook traffic.",
+  "openclaw": {
+    "extensions": ["./index.mjs"]
+  }
+}
