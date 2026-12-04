@@ -193,7 +193,7 @@ app.post("/hooks/:hook", async (c) => {
   return c.json({ ok: true, hook, collected: false });
 });
 
-serve({ fetch: app.fetch, port }, (info) => {
+serve({ fetch: app.fetch, port, hostname: "127.0.0.1" }, (info) => {
   console.log(
     `ClawOps sidecar listening on http://127.0.0.1:${info.port} (instance ${config.instanceId})`,
   );

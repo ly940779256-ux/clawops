@@ -23,6 +23,7 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     instance_id TEXT NOT NULL,
+    boot_id TEXT NOT NULL,
     type TEXT NOT NULL,
     severity TEXT NOT NULL,
     source TEXT NOT NULL,
@@ -76,8 +77,8 @@ db.exec(`
     detail_json TEXT,
     ts INTEGER NOT NULL
   );
-  CREATE UNIQUE INDEX IF NOT EXISTS idx_events_instance_seq
-    ON events (instance_id, seq);
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_events_instance_boot_seq
+    ON events (instance_id, boot_id, seq);
   CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks (status);
   CREATE INDEX IF NOT EXISTS idx_cases_fingerprint
     ON cases (fingerprint, created_ts);

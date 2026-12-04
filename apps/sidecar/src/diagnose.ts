@@ -70,7 +70,7 @@ export async function diagnose(
     engine: evidence.sample_size > 0 ? "retrieval" : "template",
     evidence,
     elapsed_ms: Date.now() - started,
-    // TODO(T05): run the local diagnosis agent with the user's own model key
+    // TODO(T06): run the local diagnosis agent with the user's own model key
     // and fill in real usage. The template card stays as the silent fallback.
     model: null,
   };

@@ -1066,8 +1066,8 @@ app.get("/api/commands/pending", (c) => {
   return c.json(command);
 });
 
-app.post("/api/commands/:id/ack", async (c) => {
-  const task = tasks.find((entry) => entry.task_id === c.req.param("id"));
+app.post("/api/commands/:taskId/ack", async (c) => {
+  const task = tasks.find((entry) => entry.task_id === c.req.param("taskId"));
   if (!task) return c.json({ error: "task not found" }, 404);
   let body: unknown = {};
   try {

@@ -19,13 +19,13 @@ export async function executeRepair(
   const probe = await probeGateway(config.gatewayUrl);
   const elapsed = Date.now() - started;
 
-  // TODO(T06): implement the four runbooks behind a whitelist and verify each
+  // TODO(T07): implement the four runbooks behind a whitelist and verify each
   // one against the gateway instead of returning a fixed failure.
   return {
     ok: false,
     detail: snapshot
-      ? `修复执行器尚未实现（T06）；已创建配置快照 ${basename(snapshot)}`
-      : "修复执行器尚未实现（T06）",
+      ? `修复执行器尚未实现（T07）；已创建配置快照 ${basename(snapshot)}`
+      : "修复执行器尚未实现（T07）",
     verification: {
       ok: false,
       checks: [
