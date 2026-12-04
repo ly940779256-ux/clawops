@@ -11,11 +11,13 @@ import {
   type GuardianStage,
   type HeartbeatEvent,
   type RepairResultEvent,
+  type RecoveryEvent,
   type UsageEvent,
 } from "@clawops/contract";
 import { FaultCollector, type FaultCandidate, type HookEnvelope } from "./collector.ts";
 import { probeChannels } from "./channels.ts";
 import { loadConfig } from "./config.ts";
+import { DeliveryCollector, type DetectionBatch, type RecoveryCandidate } from "./delivery.ts";
 import { diagnose } from "./diagnose.ts";
 import {
   inspectOpenClawConfig,
@@ -24,6 +26,8 @@ import {
   probeGateway,
   snapshotConfig,
 } from "./guardian.ts";
+import { OperationalMonitor } from "./operational.ts";
+import { SystemProbe } from "./system-probes.ts";
 import { estimatedCostUsd } from "./pricing.ts";
 import { redactEvidence, sanitize } from "./redact.ts";
 import { executeRepair } from "./repair.ts";
@@ -32,6 +36,20 @@ import { Uplink } from "./transport.ts";
 const config = loadConfig();
 const uplink = new Uplink(config);
 const collector = new FaultCollector();
+const delivery = new DeliveryCollector({
+  dispatchTimeoutMs: config.messageDispatchTimeoutMs,
+  deliveryTimeoutMs: config.messageDeliveryTimeoutMs,
+  sendTimeoutMs: config.messageSendTimeoutMs,
+  cronGraceMs: config.cronGraceMs,
+});
+const operational = new OperationalMonitor({
+  sampleMs: config.monitorMs,
+  diskFreeMinBytes: config.diskFreeMinBytes,
+  walMaxBytes: config.walMaxBytes,
+  memoryMaxBytes: config.memoryMaxBytes,
+  queueAgeMaxMs: config.queueAgeMaxMs,
+});
+const systemProbe = new SystemProbe(config);
 const startedAt = Date.now();
 const port = Number(new URL(config.sidecarUrl).port || 18791);
 
@@ -111,6 +129,29 @@ async function reportFault(candidate: FaultCandidate): Promise<void> {
   };
   await uplink.post(event);
   uplink.markFault(nowSec());
+}
+
+async function reportRecovery(candidate: RecoveryCandidate): Promise<void> {
+  const event: RecoveryEvent = {
+    instance_id: config.instanceId,
+    boot_id: uplink.bootId,
+    seq: uplink.nextSeq(),
+    ts: nowSec(),
+    severity: "info",
+    source: "sidecar",
+    type: "recovery",
+    payload: {
+      fingerprint: candidate.fingerprint,
+      detail: sanitize(candidate.detail),
+      attributes: candidate.attributes,
+    },
+  };
+  await uplink.post(event);
+}
+
+async function reportBatch(batch: DetectionBatch): Promise<void> {
+  for (const candidate of batch.faults) await reportFault(candidate);
+  for (const candidate of batch.recoveries) await reportRecovery(candidate);
 }
 
 async function reportUsage(data: Record<string, unknown>): Promise<void> {
@@ -231,7 +272,7 @@ async function reportGatewayDown(detail: string): Promise<void> {
     payload: {
       evidence: redactEvidence([detail]),
       occurrences: 1,
-      window_sec: Math.round(config.probeMs / 1000),
+      window_sec: Math.max(1, Math.round(config.probeMs / 1000)),
       attributes: {},
     },
   };
@@ -282,6 +323,7 @@ async function probeLoop(): Promise<void> {
     const result = await probeGateway(config.gatewayUrl);
     const wasOk = gatewayOk;
     gatewayOk = result.gateway_ok;
+    delivery.setGatewayOk(gatewayOk === true);
     if (gatewayOk) {
       if (wasOk === false) {
         await sendGuardian("gateway_recovered", `Gateway 恢复健康：${result.detail}`);
@@ -302,12 +344,22 @@ async function probeLoop(): Promise<void> {
     for (const candidate of collector.tick()) {
       await reportFault(candidate);
     }
-
     await probeChannelHealth();
+    await reportBatch(delivery.tick());
   } catch (error) {
     console.error("[clawops] guardian probe iteration failed", error);
   }
   setTimeout(() => void probeLoop(), config.probeMs);
+}
+
+async function operationalLoop(): Promise<void> {
+  try {
+    const snapshot = await systemProbe.collect();
+    await reportBatch(operational.evaluate(snapshot));
+  } catch (error) {
+    console.error("[clawops] operational monitor iteration failed", error);
+  }
+  setTimeout(() => void operationalLoop(), config.monitorMs);
 }
 
 function heartbeatLoop(): void {
@@ -366,6 +418,8 @@ app.post("/hooks/:hook", async (c) => {
   for (const candidate of candidates) {
     await reportFault(candidate);
   }
+  await reportBatch(delivery.ingest(envelope as HookEnvelope));
+  await reportBatch(operational.ingest(envelope as HookEnvelope));
   if (hook === "llm_output") {
     await reportUsage(envelope.data);
   }
@@ -393,5 +447,6 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
 await sendGuardian("started", `边车守护进程已启动，v${config.version}`);
 captureConfigSnapshot();
 void probeLoop();
+void operationalLoop();
 heartbeatLoop();
 void commandLoop();
