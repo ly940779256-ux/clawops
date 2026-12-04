@@ -101,7 +101,7 @@ OpenClaw 的故障往往长这样，括号里是当前设计能否发现：
 | 什么都没了 | Gateway 进程退出了 | **已实现**（边车探针） | `gateway_down` |
 | 任务越跑越慢 | 某个 skill 反复失败 | 设计支持，真实计数待 T05 | `skill_loop` |
 | 额度莫名其妙没了 | 子 agent 卡死空转 | 设计支持，真实生命周期待 T05 | `subagent` |
-| 定时任务没跑 | cron 静默失败 | **未覆盖**（见 4.2.6） | — |
+| 定时任务没跑 | cron 静默失败 | 路线图；官方数据源已确认，采集与判定待实现（见 4.2.7） | — |
 | 账单突然变高 | 模型调用异常 | **未覆盖**（见 4.2.7） | — |
 
 前五类是 MVP 范围内的五类故障，后两类明确不做，写进非目标。
@@ -866,7 +866,9 @@ detect(kind, payload):
 
 必须承认的空白，评审被问到时要直说：
 
-1. **cron 静默失败**检测不了：没有 cron 执行结果事件。
+1. **cron 静默失败**当前未接入：OpenClaw 2026.12.1 已提供
+   `cron_reconciled` / `cron_changed` 钩子与 `cron runs` 执行历史；ClawOps 尚未采集
+   与判定，方案见 4.2.7。
 2. **成本异常**检测不了：`usage` 事件有了，但没有规则。
 3. **配置漂移**检测不了：快照在存，但没有 diff 与比对。
 4. **渠道“半死”**（能连上但收不到消息）需要主动发测试消息，当前没有。
@@ -882,8 +884,24 @@ detect(kind, payload):
 |---|---|---|---|---|
 | 成本斜率异常 | `usage` 事件 | 1 小时花费 > 历史均值 5 倍 → `cost_spike` + `kill_subagent`/提示 | 低（契约已有事件） | 新用户无历史，需冷启动阈值 |
 | 配置漂移 | 边车快照 | 快照 hash 与上次不同且无用户确认 → 提示回滚 | 中（需快照索引） | 用户主动改配置会误报 |
+| cron 静默失败 | `cron_reconciled` / `cron_changed` + `cron runs` | 执行结果为 `error` → 执行失败；启用任务超过预定时间与宽限期仍未开始或结束 → 漏跑；`not-delivered` → 投递失败 | 中（需按 job 保存调度状态） | Gateway 停止与机器休眠不可误报；不自动补跑 |
 | 渠道主动自检 | 边车发测试消息 | 连续 2 次失败 → `channel` | 中（需各渠道发消息能力） | 会打扰真实联系人，需专用测试会话 |
 | doctor 结构化解析 | `startup_failure.doctor_output` | 关键词 → 精确原因与参数 | 中（解析规则多） | 版本升级导致格式变化 |
+
+cron 检测只采集 `job_id`、`enabled`、`state.nextRunAtMs`、
+`state.lastRunStatus`、脱敏后的 `state.lastError`、`deliveryStatus`，并记录最近一次
+`started` / `finished` 时间。调度状态以 `cron_reconciled` 捕获的调度器为准，执行记录
+以 `cron runs` 为准；`cron_changed` 只作为重读提示，不当作有序增量日志。
+
+| cron 判定 | 条件 | 结果 |
+|---|---|---|
+| 执行失败 | 收到 `finished`，且 `state.lastRunStatus = "error"` | 上报脱敏后的 `state.lastError` |
+| 漏跑 | `enabled = true`，超过 `state.nextRunAtMs` 与宽限期，仍无该时间点的 `started` / `finished` | 上报任务身份、预定时间与宽限期 |
+| 投递失败 | `deliveryStatus = "not-delivered"` | 单独判为投递失败，不算漏跑 |
+
+- Gateway 停止时 cron 状态记为未知，不报漏跑；禁用任务不报警。
+- 机器休眠恢复后先经过宽限期再判定，避免把延迟唤醒误报为漏跑。
+- 首期只诊断和通知，不自动补跑，避免重复发消息、写文件等副作用。
 
 新增 kind 时必须同步：契约、模拟器、卡片模板、动作映射、文档，缺一不可。
 
