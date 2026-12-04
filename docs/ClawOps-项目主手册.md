@@ -56,7 +56,7 @@
 ### 0.3 当前阶段
 
 赛前工程底座已完成并整体升级到契约 v2；T03–T12 已实现，T13–T16 正在做真实
-环境验收：
+环境验收，五类扩展检测已接入通知与恢复闭环：
 
 | 部分 | 状态 |
 |---|---|
@@ -68,6 +68,7 @@
 | 云端业务 API（SQLite、状态机、租约、病例、规则、审计） | 完成 |
 | 响应式控制台与极简确认深链 | 完成，桌面/平板/手机实测 |
 | 真实故障接线 | 渠道、配置、技能、子 agent 四场景全部完成，见 [验收记录](验收记录-2026-12-04.md) |
+| 消息、Cron/队列、资源、升级、依赖五类扩展检测 | 已实现 `notified → recovered` |
 | 回归测试与 CI | 单元/集成 45+，控制台 18；真实故障驱动见 `tools/e2e` |
 
 **真实链路已经可演示**：正式插件 → 边车 → 真实云端 → 控制台确认 → 边车修复。
@@ -285,7 +286,7 @@ v2 与 v1 不兼容，v1 的事件类型已全部移除。
 | `ts` | number | Unix 秒 |
 | `severity` | string | `info \| warn \| critical` |
 | `source` | string | `plugin \| sidecar` |
-| `type` | string | 六类之一，见 3.2 |
+| `type` | string | 七类之一，见 3.2 |
 | `payload` | object | 非数组 |
 
 **去重与代际。** 云端按 `(instance_id, boot_id)` 判断代际：`boot_id` 变化时重置
@@ -296,7 +297,7 @@ v2 与 v1 不兼容，v1 的事件类型已全部移除。
 **校验失败**返回 `400 {"error": "..."}`，错误信息指出第一个不合法字段。
 `fault` 事件缺少合法 `signature` 也按 400 处理。
 
-### 3.2 六类事件
+### 3.2 七类事件
 
 #### heartbeat（边车，每 10 秒）
 
@@ -337,10 +338,23 @@ v2 与 v1 不兼容，v1 的事件类型已全部移除。
 }
 ```
 
-- `signature` 是五类故障的统一表达，见 3.3。
+- `signature` 是故障的统一表达，见 3.3。
 - `evidence` 必须已脱敏，≤5 条。
 - `occurrences` / `window_sec` 给云端阈值判断用。
 - `attributes` 是白名单抽取的结构化补充（渠道名、工具名、token 数等）。
+
+#### recovery（边车）
+
+```json
+{
+  "fingerprint": "message_delivery:m-1:dispatch-timeout",
+  "detail": "回复已完成投递",
+  "attributes": { "message_id": "m-1" }
+}
+```
+
+仅通知任务收到同指纹恢复事件后从 `notified` 进入 `recovered`；诊断尚未结束时
+收到恢复事件也会关闭任务。恢复事件不生成修复病例。
 
 #### diag_result（边车）
 
@@ -453,6 +467,8 @@ snapshot_created | gave_up | stopped`。守护事件只写审计，不直接建�
 ```text
 detected → diagnosing → pending_confirm → confirmed → executing → succeeded | failed
 pending_confirm → cancelled
+diagnosing → notified → recovered
+diagnosing → recovered
 ```
 
 | 状态 | 含义 | 谁推进 |
@@ -462,7 +478,9 @@ pending_confirm → cancelled
 | `pending_confirm` | 卡片已出，等用户 | 用户 confirm / reject |
 | `confirmed` | 用户已确认（瞬时） | 云端（立即进 `executing`） |
 | `executing` | 修复命令已可领取 | 边车回 `repair_result`；租约耗尽转 `failed` |
+| `notified` | 仅通知诊断已发布，持续保留活动告警 | 同指纹 `recovery` 转 `recovered` |
 | `succeeded` | 修复且自检通过 | 终态 |
+| `recovered` | 扩展异常已观察到真实恢复信号 | 终态 |
 | `failed` | 执行失败或自检未过 | 终态 |
 | `cancelled` | 用户拒绝或 30 分钟超时 | 终态 |
 
@@ -482,9 +500,11 @@ pending_confirm → cancelled
 | `rollback_config` | 回滚到最近可用配置并重启 | `{}` | `config`、`gateway_down` | medium |
 | `disable_skill` | 禁用异常技能 | `{ skill }` | `skill_loop` | medium |
 | `kill_subagent` | 终止卡死的后台任务 | `{ subagent_id }` | `subagent` | high |
+| `notify_only` | 仅通知，不执行修复 | `{}` | 五类扩展故障 | low |
 
-映射常量在 `ACTION_FOR_KIND`（`packages/contract/src/tasks.ts:34`）。
-边车只接受这四个动作，参数必须来自被用户确认的卡片。
+映射常量在 `ACTION_FOR_KIND`（`packages/contract/src/tasks.ts`）。
+边车只执行四个有副作用的修复动作，参数必须来自被用户确认的卡片；`notify_only`
+只用于诊断卡，不进入修复命令通道。
 
 ### 3.6 命令通道
 
@@ -863,26 +883,24 @@ detect(kind, payload):
 
 #### 4.2.6 当前检测能力边界
 
-必须承认的空白，评审被问到时要直说：
+必须承认的边界，评审被问到时要直说：
 
-1. **cron 静默失败**当前未接入：OpenClaw 2026.12.1 已提供
-   `cron_reconciled` / `cron_changed` 钩子与 `cron runs` 执行历史；ClawOps 尚未采集
-   与判定，方案见 4.2.7。
-2. **成本异常**当前未接入：`usage` 事件已有，绝对阈值、历史基线、归因与确认止损
-   规则待实现，方案见 4.2.7。
-3. **配置漂移**当前未接入：快照在存，哈希比对、结构化 diff、健康证据关联与确认
-   回滚待实现，方案见 4.2.7。
-4. **渠道“半死”**：已加入主动 `channels status --probe` 检测；消息生命周期级别的
-   收发验证仍属于后续扩展。
-5. **真实钩子已接入**：正式插件注册工具、子 agent、模型用量和渠道发送钩子。
-6. **真实云端规则已实现**：事件落库、检测、命令租约、病例和规则均在云端 SQLite。
+1. **配置漂移**仍检测不了：快照在存，但没有 diff 与比对。
+2. 扩展检测依赖官方钩子、健康快照和只读 CLI；宿主缺少某项能力时记为未知，
+   不能把“没有数据”判成健康或故障。
+3. 五类扩展场景只提供 `notified → recovered` 通知闭环，不自动补发、补跑、清理、
+   升级或修改 Provider；有副作用的处置仍需单独确认。
+4. 主动消息测试不向真实联系人发送；只有专用测试会话才允许端到端发消息验证。
+5. T18 的断网与手机热点验收不能由单元测试或模拟器代替。
+6. Token 与成本突增检测、告警和自动修复明确不纳入产品范围。
 
 #### 4.2.7 后续扩展场景与检测方案
 
-以下七类属于已确认的后续产品范围，**当前均未接入，也不进入 24 小时黑客松 MVP**。
-检测只使用结构化元数据、脱敏错误和本机只读指标；超时、次数与资源阈值必须可配置，
+以下五类属于原始 24 小时 MVP 之后的扩展，**当前已实现检测、通知与恢复闭环**。
+检测只使用结构化元数据、脱敏错误和本机只读指标；超时、次数与资源阈值均可配置，
 不能使用单一固定阈值适配所有实例。扩展仍须遵守数据不出端、修复先确认、不修改
-OpenClaw 源码三条边界。
+OpenClaw 源码三条边界。新故障诊断后进入 `notified`，同指纹恢复事件到达后进入
+`recovered`；不生成修复命令，不写修复病例。
 
 **消息无回复与渠道“假健康”**
 
@@ -905,21 +923,6 @@ OpenClaw 源码三条边界。
   均不报警；缺少关联 ID 时记为未知，不按文本相似度拼接生命周期。
 - 默认使用账号探测，不向真实联系人发测试消息；确需端到端测试时只能使用专用测试会话。
 - 首期只诊断和通知，不自动补发，避免重复交付。
-
-**成本异常**
-
-数据源：`usage.model`、`input_tokens`、`output_tokens`、`estimated_cost_usd`，以及厂商返回的
-spend/quota。按实例滚动统计单次、1 小时与当天用量。
-
-| 判定 | 条件 | 结果 |
-|---|---|---|
-| 绝对阈值 | 单次、1 小时或当天估算成本超过用户配置的对应预算 | 从首次使用起即可告警 |
-| 历史基线 | 历史样本充分，1 小时成本同时超过基线的配置倍数与最低金额门槛 | 识别异常突增，过滤小额波动 |
-| 归因止损 | 已定位具体 run / subagent，且用户确认 | 只停止对应运行；未归因时只告警 |
-
-- `estimated_cost_usd` 只用于及时预警，厂商 spend/quota 用于对账，两者不相加。
-- 订阅套餐只看额度与重置时间，不硬换算为 API 单价；价格未知记为未知，不记为零。
-- Goal token budget 只是单会话目标护栏，不是总账单限额；硬上限使用厂商侧预算或额度限制。
 
 **配置漂移**
 
@@ -1088,6 +1091,7 @@ updated_ts = 最近一条 created_ts
 | `rule` | 规则生成/晋升 | 云端从病例库总结出新规则：… |
 | `ai_usage` | 收到 `usage` | 模型 … 使用 … tokens，估算 $… |
 | `guardian` | 收到 `guardian` | 边车守护事件：gateway_down |
+| `recovered` | 收到扩展异常恢复事件 | 异常已恢复：回复已完成投递 |
 
 一个成功任务的最小审计链：
 
@@ -1100,18 +1104,20 @@ detect → diagnose → confirm → execute → result → case
 
 ### 4.5 实现状态矩阵
 
-| 能力 | 契约 | 模拟器 | 边车 | 真实云端 | 现场任务 |
+| 能力 | 契约 | 模拟器 | 边车 | 真实云端 | 验收边界 |
 |---|---|---|---|---|---|
-| 事件上报与去重 | ✅ | ✅ | ✅ | ❌ | T08 |
-| `gateway_down` 检测 | ✅ | ✅ | ✅ | ❌ | T09 |
-| 其余四类检测 | ✅ | ✅ | ❌ | ❌ | T05 + T09 |
-| 诊断命令与 ack | ✅ | ✅ | ✅ | ❌ | T09 |
-| 病例库与 coach | ✅ | ✅ | 只读 | ❌ | T10 |
-| 规则蒸馏 | ✅ | ✅ | — | ❌ | T10 |
-| 修复执行 | ✅ | ✅ | ❌（T07） | — | T07 |
-| 控制台 | — | 数据齐全 | — | ❌ | T12 |
+| 事件上报与去重 | ✅ | ✅ | ✅ | ✅ | 单元与 HTTP 集成验证 |
+| `gateway_down` 检测 | ✅ | ✅ | ✅ | ✅ | 真实进程验收见 T14 |
+| 其余四类原始故障检测 | ✅ | ✅ | ✅ | ✅ | 真实钩子全链路见 T13/T15/T16 |
+| 五类扩展故障检测 | ✅ | ✅ | ✅ | ✅ | `notified → recovered`，真实环境持续验收 |
+| 诊断命令与 ack | ✅ | ✅ | ✅ | ✅ | 租约与实例归属测试 |
+| 病例库与 coach | ✅ | ✅ | 只读 | ✅ | 通知类任务不写病例 |
+| 规则蒸馏 | ✅ | ✅ | — | ✅ | 仅真实修复病例参与 |
+| 修复执行 | ✅ | ✅ | ✅ | — | 四条 runbook 已实现，需实机验收 |
+| 控制台 | — | 数据齐全 | — | ✅ | 含通知与恢复状态 |
 
-“模拟器 ✅”的意思是行为可运行、可验收；“真实云端 ❌”的意思是不存在代码。
+“模拟器 ✅”只表示契约行为可运行、可验收，不替代 T13–T18 的真实 OpenClaw
+故障、断网和手机热点验证。
 
 ---
 
@@ -1134,6 +1140,7 @@ detect → diagnose → confirm → execute → result → case
 | 心跳 | 10 秒 | 组装并上报 `heartbeat` | `sendHeartbeat()` |
 | Gateway 探针 | 5 秒 | 探 `/healthz`，状态翻转时上报 `guardian` + `fault` | `probeLoop()` |
 | 命令轮询 | 2 秒；有活时 250 毫秒 | 取命令 → ack → 执行 → 回报 | `commandLoop()` |
+| 运行监控 | 30 秒 | 采集健康快照、资源、更新与依赖，上报 `fault` / `recovery` | `operationalLoop()` |
 | outbox 重放 | 每次上报入队时 | 单通道按序补发；首个失败即停止 | `Uplink.flush()` |
 
 循环之间不共享可变状态，唯一共享的是 `Uplink` 的序号与 outbox。
@@ -1200,7 +1207,8 @@ provider 注册、模型选择、系统提示词与工具护栏：
 ```
 
 渠道修复会等待最多约 20 秒的 `channels status --probe` 重试，避免热加载尚未完成时
-误判失败。修复失败会写入病例库，不伪造成功。
+误判失败。修复失败会写入病例库，不伪造成功。`notify_only` 不下发修复命令，
+因此也不会伪造修复结果或写入病例。
 
 ### 5.6 脱敏规则
 
@@ -1259,9 +1267,9 @@ provider 注册、模型选择、系统提示词与工具护栏：
 }
 ```
 
-响应 `{"ok": true, "hook": "...", "collected": false}`。`collected` 恒为 `false`
-直到 T05 接入判定；这个字段让“收到了但还没用”对调用方可见，而不是假装成功。
-非法 JSON 返回 `400`。每次调用都会刷新 `plugin_connected`（60 秒窗口）。
+响应 `{"ok": true, "hook": "...", "collected": true}`。边车已把钩子交给故障采集器；
+`collected=true` 表示已消费元数据，不代表一定产生故障。非法 JSON 返回 `400`。
+每次调用都会刷新 `plugin_connected`（60 秒窗口）。
 
 ### 5.9 配置项
 
@@ -1276,6 +1284,15 @@ provider 注册、模型选择、系统提示词与工具护栏：
 | `CLAWOPS_HEARTBEAT_MS` | `10000` | 心跳周期 |
 | `CLAWOPS_PROBE_MS` | `5000` | 探针周期 |
 | `CLAWOPS_POLL_MS` | `2000` | 空闲轮询周期 |
+| `CLAWOPS_MONITOR_MS` | `30000` | 资源、升级与依赖采样周期 |
+| `CLAWOPS_DISK_FREE_MIN_BYTES` | `1073741824` | 状态卷剩余空间告警阈值 |
+| `CLAWOPS_WAL_MAX_BYTES` | `1073741824` | SQLite WAL 增长告警阈值 |
+| `CLAWOPS_MEMORY_MAX_BYTES` | `2147483648` | Gateway 内存预算 |
+| `CLAWOPS_QUEUE_AGE_MAX_MS` | `300000` | 投递队列最老阻塞告警阈值 |
+| `CLAWOPS_MESSAGE_DISPATCH_TIMEOUT_MS` | `15000` | 消息接收到模型调用的宽限期 |
+| `CLAWOPS_MESSAGE_DELIVERY_TIMEOUT_MS` | `20000` | 运行结束到发送阶段的宽限期 |
+| `CLAWOPS_MESSAGE_SEND_TIMEOUT_MS` | `15000` | 发送到终态回执的宽限期 |
+| `CLAWOPS_CRON_GRACE_MS` | `300000` | Cron 漏跑与休眠恢复宽限期 |
 | `CLAWOPS_MODEL_PROVIDER` | `deepseek` | Pi provider ID |
 | `CLAWOPS_MODEL` | `deepseek-flash` | Pi 模型目录中的模型 ID |
 
@@ -1333,12 +1350,14 @@ Pi 还读取 provider 自己的凭据环境变量，例如 `DEEPSEEK_API_KEY`。
 | 钩子 | 当前是否发送 | 载荷要点 | 用途 |
 |---|---|---|---|
 | `plugin_loaded` | ✅ 启动时 | `version`、`pid` | 证明插件存活 |
-| `plugin_heartbeat` | ✅ 每 30 秒 | `pid` | 刷新 `plugin_connected` |
-| `before_tool_call` | ❌ T04 | 工具名、参数摘要、调用 id | 失败计数、循环检测 |
-| `after_tool_call` | ❌ T04 | 结果、错误摘要、耗时 | `skill_loop` 判定 |
-| `subagent_spawned` | ❌ T04 | 子任务 id、父会话 | `subagent` 计时起点 |
-| `subagent_ended` | ❌ T04 | 子任务 id、退出原因 | 生命周期闭环 |
-| `llm_output` | ❌ T04 | 模型名、输入/输出 token | `usage` 事件 |
+| `plugin_heartbeat` | ✅ 每 30 秒 | `pid`、RSS、堆内存 | 存活与 Gateway 内存元数据 |
+| `before_tool_call` / `after_tool_call` | ✅ | 工具名、参数键、调用 id、结果状态、耗时 | `skill_loop` 判定 |
+| `subagent_spawned` / `subagent_ended` | ✅ | 子任务 id、运行 id、退出原因 | 子任务生命周期闭环 |
+| `llm_output` | ✅ | 模型名、输入/输出 token | `usage` 事件与子任务消耗证据 |
+| `message_received` / `message_sending` / `message_sent` | ✅ | 消息 id、运行 id、会话 id、投递结果 | 消息生命周期，不传正文 |
+| `model_call_started` / `model_call_ended` | ✅ | Provider、模型、结果、脱敏错误 | 模型阶段与依赖异常 |
+| `agent_end` / `run_stopped` | ✅ | 成功状态、运行 id、停止原因 | 区分失败、有意静默与用户停止 |
+| `cron_reconciled` / `cron_changed` | ✅ | 调度快照、执行状态、投递状态 | Cron 失败、漏跑与恢复 |
 
 载荷统一为 `HookEnvelope`：`{hook, instance_id, ts, data}`。
 
@@ -1349,14 +1368,14 @@ Pi 还读取 provider 自己的凭据环境变量，例如 `DEEPSEEK_API_KEY`。
 - 插件不做本地缓存与批量聚合，聚合在边车做。
 - `reportEnabled=false` 时完全静默（连存活事件也不发）。
 
-### 6.4 T04 接入指引
+### 6.4 接入验收
 
-1. 在真实 OpenClaw 插件 API 上注册五类钩子（以官方文档为准，不要猜 API）。
-2. 每个钩子只传元数据：工具名、技能名、调用 id、结果状态、耗时、token 计数。
-3. **不要**传工具参数原文、消息内容、文件路径。
+1. 用 `openclaw plugins inspect clawops-agent --runtime --json` 检查 typed hooks 已注册。
+2. 载荷只能包含工具/任务/消息 ID、结果状态、耗时、token 计数和脱敏错误。
+3. **不得**传工具参数原文、消息正文、提醒正文或文件路径。
 4. 用 `tools/env/up.ps1` 起隔离实例，`curl 127.0.0.1:18791/health` 应看到
    `plugin_connected: true`。
-5. 钩子量可能很大，必要时在插件侧做 100ms 合并，但不要改变事件语义。
+5. 钩子量可能很高，可在插件侧做 100ms 合并，但不能改变生命周期与恢复语义。
 
 ---
 
@@ -1630,7 +1649,8 @@ H12 后不加功能。任务超期 50% 立即降级，保 4 个场景中的至�
 | 插件真实钩子（工具、子 agent、模型、渠道） | 完成，6 类钩子 |
 | 云端业务 API（SQLite、状态机、租约、病例、规则、审计） | 完成 |
 | 响应式控制台与极简确认深链 | 完成，375/768/1440 实测 |
-| 单元/集成测试与 CI | 45+ 测试；控制台 18 测试；GitHub Actions |
+| 消息、Cron/队列、资源、升级、依赖五类扩展检测 | 已实现 `notified → recovered` |
+| 单元/集成测试与 CI | 67+ 测试；控制台 18 测试；GitHub Actions |
 | OpenClaw 隔离环境包 | 完成，18790 可用，自动拉起边车 |
 | 4 个故障开关 | 完成，驱动模拟器闭环 |
 | 5 套诊断模板 | 完成 |
@@ -1643,7 +1663,7 @@ H12 后不加功能。任务超期 50% 立即降级，保 4 个场景中的至�
 
 ```powershell
 npm run typecheck                 # 六个 workspace
-npm test                          # 45+ 回归测试
+npm test                          # 67 个回归测试
 npm run test -w @clawops/console  # 18 个控制台测试
 npm run dev:mock                  # 模拟器 4200
 npm run dev:sidecar               # 边车 18791

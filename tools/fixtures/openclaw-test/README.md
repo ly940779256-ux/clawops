@@ -87,9 +87,9 @@ reports the result with a verification block.
 
 Scenarios 3 and 4 are deterministic UI fixtures, not evidence that a real model
 produced those failures. Scenarios 1 and 2 produce real OpenClaw configuration
-faults. True automatic cloud detection requires the production plugin hooks
-(T04), sidecar fault detection (T05) and cloud state machine (T09), which are
-intentionally not part of this fixture.
+faults. The fixture driver still reports its own predetermined result; it is not
+evidence that the production plugin, sidecar runbooks, or cloud detection completed
+a real repair.
 
 View injected activity:
 
@@ -97,6 +97,25 @@ View injected activity:
 docker logs clawops-openclaw-test-openclaw-1 --tail 80
 docker exec -u node clawops-openclaw-test-openclaw-1 cat /tmp/clawops-scenario-driver.log
 ```
+
+## Extended detector integration
+
+With a real OpenClaw container, the production sidecar, and the real cloud API running,
+`extended-e2e.mjs` verifies message, Cron, Provider, and memory notification/recovery
+flows through actual sidecar and cloud HTTP endpoints:
+
+```bash
+CLAWOPS_CLOUD_URL=http://127.0.0.1:45100 \
+CLAWOPS_SIDECAR_URL=http://127.0.0.1:45191 \
+CLAWOPS_INSTANCE_ID=docker-extended \
+CLAWOPS_MONITOR_MS=500 \
+node tools/fixtures/openclaw-test/extended-e2e.mjs
+```
+
+The script uses deterministic hook inputs for failure boundaries. It does not perform
+a real upgrade or send messages to real contacts. Upgrade failure rules are covered by
+non-destructive snapshot tests; the Docker Gateway is used for real plugin, health,
+update-status, and inspection integration.
 
 ## Reset
 
