@@ -196,3 +196,9 @@ when the drill finishes.
   was emitted before the sidecar threshold.
 - `sessions.abort` returns `no-active-run` — the run finished before the abort.
   Re-run with a larger `--child-seconds` or a smaller `--wait-seconds`.
+- The channel drill times out with `UND_ERR_CONNECT_TIMEOUT` — Telegram is unreachable,
+  so OpenClaw never emits the terminal delivery hook. Configure `HTTPS_PROXY` /
+  `HTTP_PROXY` and `NO_PROXY=127.0.0.1,localhost` for the drill process; on Node
+  versions that support environment proxies, also set `NODE_USE_ENV_PROXY=1`.
+  Keep the cloud URL on loopback and rerun the drill. This is a network prerequisite
+  failure, not evidence that channel repair failed.

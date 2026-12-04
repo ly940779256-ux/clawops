@@ -182,7 +182,7 @@ export class FaultStack {
 
   sidecarEnv() {
     return {
-      ...process.env,
+      ...this.gatewayEnv(),
       CLAWOPS_CLOUD_URL: this.cloudUrl,
       CLAWOPS_SIDECAR_URL: this.sidecarUrl,
       CLAWOPS_GATEWAY_URL: this.gatewayUrl,
