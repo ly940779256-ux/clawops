@@ -137,7 +137,8 @@ Docker 兜底只覆盖云端与模拟器。边车不容器化：它必须跑在�
 否则无法守护用户的 Gateway。
 
 镜像使用 Azure Linux Node 24、非 root 用户和两阶段构建；编译器、Dev Container
-工具链及其他平台的 SQLite 预编译文件不会进入运行镜像。
+工具链及其他平台的 SQLite 预编译文件不会进入运行镜像。镜像内包含契约 v2 的
+`cases` 与 `rules` 表结构，`mock-server` 启动即可返回 56 条种子病例。
 
 已获仓库访问权限的成员拉取：
 
@@ -150,9 +151,9 @@ docker compose down
 
 没有 `gh` 时，使用具备 `read:packages` 权限的 GitHub PAT 登录 GHCR。
 
-> **注意：** 已发布的 `cloud-server:latest` 与 `mock-server:latest` 仍是契约 v1
-> 构建（旧事件格式、旧表结构）。契约 v2 合入后必须在本地重新构建并推送，或直接
-> `docker compose up --build -d`。云端骨架当前只暴露 `/health`，业务 API 属于
+> **镜像状态：** `cloud-server:latest` 与 `mock-server:latest` 已按契约 v2 重新构建并
+> 推送（manifest `sha256:4afc822d4a562c46555472f5551cf1012e495c2ab821c8a06d2fb8f4bc7360da`），
+> 首启建表包含 `cases` 与 `rules`。云端骨架当前只暴露 `/health`，业务 API 属于
 > T08–T11。
 
 ## 异常 OpenClaw 测试镜像
@@ -175,8 +176,8 @@ docker compose -f .\tools\fixtures\openclaw-test\compose.yml up -d
 个人配置种子、飞书插件和测试驱动。测试 Key 在私有镜像层中，演示结束后必须轮换，
 禁止公开该镜像。场景 3、4 使用确定性测试遥测，不是真实模型故障。
 
-驱动源码已升级为契约 v2；已发布镜像仍是 v1 事件格式，按该目录 README 重建后
-才能对接 v2 云端。
+驱动已随镜像重建为契约 v2（fault 事件 + 诊断/修复命令 + ack）：
+`sha256:3632920c5cf57e8044f5230ede8cd715932923e4f9c8d77465fb9ce6d9ad324b`。
 
 ## 相关文档
 

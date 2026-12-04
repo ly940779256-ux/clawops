@@ -14,10 +14,10 @@ start a normal OpenClaw container
   → mock cloud creates the task, stores the case and updates its case library
 ```
 
-> **Contract v2:** this directory now targets contract v2 (`fault` events with
-> signatures, `diagnose | repair` commands with ack). The published
-> `2026.12.1` image still carries the v1 driver and cannot drive a v2 cloud.
-> Rebuild it with the command at the end of this README before using it.
+> **Contract v2:** the image and driver both target contract v2 (`fault` events
+> with signatures, `diagnose | repair` commands with ack). The published
+> `2026.12.1` image is rebuilt from this directory, digest
+> `sha256:3632920c5cf57e8044f5230ede8cd715932923e4f9c8d77465fb9ce6d9ad324b`.
 
 The image is always normal at boot. It is not pre-broken and does not inject a
 fault in its entrypoint.
