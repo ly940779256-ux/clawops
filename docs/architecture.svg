@@ -77,8 +77,8 @@
   <text x="1306" y="272" fill="#fff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="17" font-weight="600">运营控制台</text>
   <text x="1306" y="296" fill="#9eb8c8" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="13">总览 · 任务 · 审计 · 病例</text>
   <rect x="1288" y="326" width="208" height="76" rx="14" fill="#123348" stroke="#2f5e77"/>
-  <text x="1306" y="358" fill="#fff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="17" font-weight="600">手机确认页</text>
-  <text x="1306" y="382" fill="#9eb8c8" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="13">扫码打开 · 大字确认</text>
+  <text x="1306" y="358" fill="#fff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="17" font-weight="600">极简确认深链</text>
+  <text x="1306" y="382" fill="#9eb8c8" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="13">全功能页面也适配手机</text>
 
   <rect x="1264" y="460" width="256" height="240" rx="30" fill="#0b2030" stroke="#27495e" filter="url(#shadow)"/>
   <text x="1290" y="502" fill="#ffb45c" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="19" font-weight="700">演示与兜底</text>
