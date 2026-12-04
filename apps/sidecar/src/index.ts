@@ -140,28 +140,41 @@ async function handleCommand(command: Command): Promise<void> {
 }
 
 async function probeLoop(): Promise<void> {
-  const result = await probeGateway(config.gatewayUrl);
-  const wasOk = gatewayOk;
-  gatewayOk = result.gateway_ok;
-  if (gatewayOk) {
-    if (wasOk === false) {
-      await sendGuardian("gateway_recovered", `Gateway 恢复健康：${result.detail}`);
+  try {
+    const result = await probeGateway(config.gatewayUrl);
+    const wasOk = gatewayOk;
+    gatewayOk = result.gateway_ok;
+    if (gatewayOk) {
+      if (wasOk === false) {
+        await sendGuardian("gateway_recovered", `Gateway 恢复健康：${result.detail}`);
+      }
+    } else if (wasOk !== false) {
+      await reportGatewayDown(result.detail);
     }
-  } else if (wasOk !== false) {
-    await reportGatewayDown(result.detail);
+  } catch (error) {
+    console.error("[clawops] guardian probe iteration failed", error);
   }
   setTimeout(() => void probeLoop(), config.probeMs);
 }
 
 function heartbeatLoop(): void {
-  void sendHeartbeat().finally(() => {
-    setTimeout(heartbeatLoop, config.heartbeatMs);
-  });
+  void sendHeartbeat()
+    .catch((error: unknown) => {
+      console.warn("[clawops] heartbeat iteration failed", error);
+    })
+    .finally(() => {
+      setTimeout(heartbeatLoop, config.heartbeatMs);
+    });
 }
 
 async function commandLoop(): Promise<void> {
-  const command = await uplink.pollCommand();
-  if (command) await handleCommand(command);
+  let command: Command | null = null;
+  try {
+    command = await uplink.pollCommand();
+    if (command) await handleCommand(command);
+  } catch (error) {
+    console.error("[clawops] command iteration failed", error);
+  }
   setTimeout(() => void commandLoop(), command ? 250 : config.pollMs);
 }
 
@@ -182,12 +195,12 @@ app.get("/health", (c) =>
 );
 
 app.post("/hooks/:hook", async (c) => {
-  lastPluginHookTs = Date.now();
   const hook = c.req.param("hook");
   const body = await c.req.json().catch(() => null);
   if (!body || typeof body !== "object") {
     return c.json({ error: "invalid hook payload" }, 400);
   }
+  lastPluginHookTs = Date.now();
   // TODO(T04): turn hook payloads into fault candidates, redact the evidence
   // and report a `fault` event. Until then hooks only prove plugin liveness.
   return c.json({ ok: true, hook, collected: false });

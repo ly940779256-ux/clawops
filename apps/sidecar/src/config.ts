@@ -11,6 +11,8 @@ export interface SidecarConfig {
   heartbeatMs: number;
   probeMs: number;
   pollMs: number;
+  modelProvider: string;
+  model: string;
   version: string;
 }
 
@@ -37,6 +39,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): SidecarConfig 
     heartbeatMs: positiveNumber(env.CLAWOPS_HEARTBEAT_MS, 10_000),
     probeMs: positiveNumber(env.CLAWOPS_PROBE_MS, 5_000),
     pollMs: positiveNumber(env.CLAWOPS_POLL_MS, 2_000),
+    modelProvider: env.CLAWOPS_MODEL_PROVIDER ?? "deepseek",
+    model: env.CLAWOPS_MODEL ?? "deepseek-flash",
     version: "0.2.0",
   };
 }

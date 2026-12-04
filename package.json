@@ -14,6 +14,7 @@
     "dev:mock": "npm run dev -w @clawops/mock-server",
     "dev:sidecar": "npm run dev -w @clawops/sidecar",
     "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "tsx --test",
     "build": "npm run build --workspaces --if-present"
   },
   "devDependencies": {
@@ -22,7 +23,7 @@
     "typescript": "^5.9.3"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.19.0"
   },
   "allowScripts": {
     "esbuild@0.28.2": true

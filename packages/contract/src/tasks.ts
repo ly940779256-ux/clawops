@@ -1,4 +1,8 @@
-import type { DiagnosisCard, DiagnosisEvidence } from "./diagnosis.ts";
+import type {
+  DiagnosisCard,
+  DiagnosisEngine,
+  DiagnosisEvidence,
+} from "./diagnosis.ts";
 import type { FaultKind, FaultSignature } from "./events.ts";
 
 export type TaskStatus =
@@ -75,6 +79,7 @@ export interface RepairTask {
   updated_ts: number;
   card?: DiagnosisCard;
   evidence?: DiagnosisEvidence;
+  engine?: DiagnosisEngine;
   result_detail?: string;
   verification?: RepairVerification;
 }
@@ -83,7 +88,7 @@ export const TASK_TRANSITIONS: Readonly<
   Record<TaskStatus, readonly TaskStatus[]>
 > = {
   detected: ["diagnosing"],
-  diagnosing: ["pending_confirm"],
+  diagnosing: ["pending_confirm", "failed"],
   pending_confirm: ["confirmed", "cancelled"],
   confirmed: ["executing"],
   executing: ["succeeded", "failed"],

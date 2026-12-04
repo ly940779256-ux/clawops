@@ -33,6 +33,12 @@ export interface DiagnosisEvidence {
 
 export const RISKS: readonly DiagnosisRisk[] = ["low", "medium", "high"];
 
+export const CONFIDENCES: readonly DiagnosisConfidence[] = [
+  "high",
+  "medium",
+  "low",
+];
+
 export const ENGINES: readonly DiagnosisEngine[] = [
   "agent",
   "retrieval",

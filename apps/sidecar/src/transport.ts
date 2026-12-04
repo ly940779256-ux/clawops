@@ -19,15 +19,20 @@ interface RuntimeState {
 
 const REQUEST_TIMEOUT_MS = 3_000;
 
+type FetchImplementation = typeof fetch;
+
 export class Uplink {
   private readonly config: SidecarConfig;
   private readonly statePath: string;
   private readonly outboxPath: string;
+  private readonly fetchImpl: FetchImplementation;
   private state: RuntimeState;
   private pending: UplinkEvent[];
+  private flushing: Promise<void> = Promise.resolve();
 
-  constructor(config: SidecarConfig) {
+  constructor(config: SidecarConfig, fetchImpl: FetchImplementation = fetch) {
     this.config = config;
+    this.fetchImpl = fetchImpl;
     mkdirSync(config.stateDir, { recursive: true });
     this.statePath = resolve(config.stateDir, "runtime.json");
     this.outboxPath = resolve(config.stateDir, "outbox.jsonl");
@@ -119,7 +124,7 @@ export class Uplink {
 
   private async send(event: UplinkEvent): Promise<boolean> {
     try {
-      const response = await fetch(`${this.config.cloudUrl}/api/events`, {
+      const response = await this.fetchImpl(`${this.config.cloudUrl}/api/events`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(event),
@@ -132,30 +137,36 @@ export class Uplink {
   }
 
   async post(event: UplinkEvent): Promise<boolean> {
-    this.persist();
-    if (await this.send(event)) {
-      await this.flush();
-      return true;
-    }
     this.pending.push(event);
     appendFileSync(this.outboxPath, `${JSON.stringify(event)}\n`);
-    return false;
+    this.persist();
+
+    await this.flush();
+    return !this.pending.includes(event);
   }
 
   async flush(): Promise<void> {
-    if (this.pending.length === 0) return;
-    const remaining: UplinkEvent[] = [];
-    for (const event of this.pending) {
-      const ok = await this.send(event);
-      if (!ok) remaining.push(event);
+    const run = () => this.flushPending();
+    this.flushing = this.flushing.then(run, run);
+    return this.flushing;
+  }
+
+  private async flushPending(): Promise<void> {
+    while (this.pending.length > 0) {
+      const event = this.pending[0];
+      if (!event) return;
+      if (!(await this.send(event))) {
+        this.rewriteOutbox();
+        return;
+      }
+      this.pending.shift();
+      this.rewriteOutbox();
     }
-    this.pending = remaining;
-    this.rewriteOutbox();
   }
 
   async pollCommand(): Promise<Command | null> {
     try {
-      const response = await fetch(
+      const response = await this.fetchImpl(
         `${this.config.cloudUrl}/api/commands/pending?instance_id=${encodeURIComponent(this.config.instanceId)}`,
         { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) },
       );
@@ -169,12 +180,15 @@ export class Uplink {
 
   async ack(taskId: string, commandId: string): Promise<boolean> {
     try {
-      const response = await fetch(
+      const response = await this.fetchImpl(
         `${this.config.cloudUrl}/api/commands/${encodeURIComponent(taskId)}/ack`,
         {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ command_id: commandId }),
+          body: JSON.stringify({
+            command_id: commandId,
+            instance_id: this.config.instanceId,
+          }),
           signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         },
       );

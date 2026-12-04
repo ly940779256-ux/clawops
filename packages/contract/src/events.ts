@@ -110,6 +110,16 @@ export type GuardianStage =
   | "gave_up"
   | "stopped";
 
+export const GUARDIAN_STAGES: readonly GuardianStage[] = [
+  "started",
+  "gateway_down",
+  "gateway_recovered",
+  "plugin_lost",
+  "snapshot_created",
+  "gave_up",
+  "stopped",
+];
+
 export interface GuardianPayload {
   stage: GuardianStage;
   detail: string;

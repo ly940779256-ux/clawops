@@ -1,12 +1,17 @@
 import { randomBytes } from "node:crypto";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import {
   ACTION_FOR_KIND,
   ACTION_LABEL,
+  CONFIDENCES,
   DEMO_SCENARIOS,
+  ENGINES,
   FAULT_KINDS,
+  GUARDIAN_STAGES,
   HISTORY_SIGNATURES,
   KIND_LABEL,
   MOCK_HEARTBEAT,
@@ -47,6 +52,7 @@ type AuditKind =
   | "reject"
   | "execute"
   | "result"
+  | "redrive"
   | "ai_usage"
   | "case"
   | "rule"
@@ -102,7 +108,12 @@ interface TaskRecord extends RepairTask {
   boot_id: string;
   diagnose_dispatched: boolean;
   repair_dispatched: boolean;
-  command_id: string | null;
+  diagnose_deadline_ts: number | null;
+  repair_deadline_ts: number | null;
+  diagnose_attempts: number;
+  repair_attempts: number;
+  diagnose_command_id: string | null;
+  repair_command_id: string | null;
 }
 
 const nowSec = () => Math.floor(Date.now() / 1000);
@@ -110,6 +121,19 @@ const newTaskId = () => `t-${randomBytes(4).toString("hex")}`;
 const newCaseId = () => `case-${randomBytes(4).toString("hex")}`;
 const newCommandId = () => `cmd-${randomBytes(4).toString("hex")}`;
 const newRuleId = () => `rule-${randomBytes(3).toString("hex")}`;
+
+const DIAGNOSE_LEASE_SEC = Math.max(
+  1,
+  Number(process.env.CLAWOPS_DIAGNOSE_LEASE_SEC ?? 60),
+);
+const REPAIR_LEASE_SEC = Math.max(
+  1,
+  Number(process.env.CLAWOPS_REPAIR_LEASE_SEC ?? 300),
+);
+const COMMAND_ATTEMPT_LIMIT = Math.max(
+  1,
+  Number(process.env.CLAWOPS_MAX_COMMAND_ATTEMPTS ?? 3),
+);
 
 const instances = new Map<string, InstanceRecord>();
 const events: EventRecord[] = [];
@@ -245,7 +269,7 @@ function recordCase(task: TaskRecord, verification: RepairVerification): CaseRec
     card_title: card?.title ?? KIND_LABEL[task.signature.kind],
     action: card?.action ?? ACTION_FOR_KIND[task.signature.kind],
     action_params: card?.action_params ?? {},
-    engine: task.evidence ? "retrieval" : "template",
+    engine: task.engine ?? "template",
     outcome: task.status === "succeeded" ? "succeeded" : "failed",
     verification_ok: verification.ok,
     elapsed_ms: verification.elapsed_ms,
@@ -394,7 +418,12 @@ function createDetectedTask(
     updated_ts: ts,
     diagnose_dispatched: false,
     repair_dispatched: false,
-    command_id: null,
+    diagnose_deadline_ts: null,
+    repair_deadline_ts: null,
+    diagnose_attempts: 0,
+    repair_attempts: 0,
+    diagnose_command_id: null,
+    repair_command_id: null,
   };
   tasks.push(task);
   addAudit(
@@ -430,11 +459,194 @@ function readCard(value: unknown): DiagnosisCard | null {
     !card.action ||
     !REPAIR_ACTIONS.includes(card.action) ||
     !card.action_params ||
-    typeof card.action_params !== "object"
+    typeof card.action_params !== "object" ||
+    Array.isArray(card.action_params)
   ) {
     return null;
   }
   return card as DiagnosisCard;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0;
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((entry) => typeof entry === "string");
+}
+
+function validateModelUsage(value: unknown): string | null {
+  if (!isRecord(value)) return "model must be an object or null";
+  if (!isNonEmptyString(value.model)) return "model.model is required";
+  for (const field of ["input_tokens", "output_tokens", "estimated_cost_usd"]) {
+    if (!isFiniteNumber(value[field]) || Number(value[field]) < 0) {
+      return `model.${field} must be a non-negative number`;
+    }
+  }
+  return null;
+}
+
+function validateEvidence(value: unknown): string | null {
+  if (!isRecord(value)) return "evidence must be an object";
+  if (!isFiniteNumber(value.sample_size) || value.sample_size < 0) {
+    return "evidence.sample_size must be non-negative";
+  }
+  if (
+    value.success_rate !== null &&
+    (!isFiniteNumber(value.success_rate) ||
+      value.success_rate < 0 ||
+      value.success_rate > 1)
+  ) {
+    return "evidence.success_rate must be null or between 0 and 1";
+  }
+  if (!isStringArray(value.case_ids)) return "evidence.case_ids must be strings";
+  if (
+    value.matched_rule_id !== null &&
+    typeof value.matched_rule_id !== "string"
+  ) {
+    return "evidence.matched_rule_id must be a string or null";
+  }
+  if (!CONFIDENCES.includes(value.confidence as never)) {
+    return "invalid evidence.confidence";
+  }
+  return null;
+}
+
+function validateVerification(value: unknown): string | null {
+  if (!isRecord(value)) return "verification must be an object";
+  if (typeof value.ok !== "boolean") return "verification.ok must be boolean";
+  if (!Array.isArray(value.checks)) return "verification.checks must be an array";
+  for (const check of value.checks) {
+    if (!isRecord(check) || !isNonEmptyString(check.name)) {
+      return "verification check name is required";
+    }
+    if (typeof check.ok !== "boolean") {
+      return "verification check ok must be boolean";
+    }
+    if (check.detail !== undefined && typeof check.detail !== "string") {
+      return "verification check detail must be a string";
+    }
+  }
+  if (typeof value.gateway_ok !== "boolean") {
+    return "verification.gateway_ok must be boolean";
+  }
+  if (!isFiniteNumber(value.elapsed_ms) || value.elapsed_ms < 0) {
+    return "verification.elapsed_ms must be non-negative";
+  }
+  return null;
+}
+
+function validateEventPayload(event: UplinkEvent): string | null {
+  const payload = event.payload as unknown as Record<string, unknown>;
+  if (event.type === "heartbeat") {
+    if (typeof payload.gateway_ok !== "boolean") return "gateway_ok must be boolean";
+    if (typeof payload.plugin_connected !== "boolean") {
+      return "plugin_connected must be boolean";
+    }
+    if (!Array.isArray(payload.channels)) return "channels must be an array";
+    for (const channel of payload.channels) {
+      if (!isRecord(channel) || !isNonEmptyString(channel.name)) {
+        return "channel name is required";
+      }
+      if (typeof channel.ok !== "boolean") return "channel.ok must be boolean";
+    }
+    if (!isFiniteNumber(payload.active_sessions) || payload.active_sessions < 0) {
+      return "active_sessions must be non-negative";
+    }
+    if (!isRecord(payload.sidecar)) return "sidecar must be an object";
+    for (const field of ["pid", "uptime_sec", "restarts", "outbox_depth"]) {
+      if (!isFiniteNumber(payload.sidecar[field]) || Number(payload.sidecar[field]) < 0) {
+        return `sidecar.${field} must be non-negative`;
+      }
+    }
+    if (!isNonEmptyString(payload.sidecar.version)) return "sidecar.version is required";
+    if (
+      payload.sidecar.last_fault_ts !== null &&
+      !isFiniteNumber(payload.sidecar.last_fault_ts)
+    ) {
+      return "sidecar.last_fault_ts must be a number or null";
+    }
+    return null;
+  }
+
+  if (event.type === "fault") {
+    if (!isStringArray(payload.evidence)) return "fault.evidence must be strings";
+    if (!isFiniteNumber(payload.occurrences) || payload.occurrences < 0) {
+      return "fault.occurrences must be non-negative";
+    }
+    if (!isFiniteNumber(payload.window_sec) || payload.window_sec <= 0) {
+      return "fault.window_sec must be positive";
+    }
+    if (!isRecord(payload.attributes)) return "fault.attributes must be an object";
+    if (
+      Object.values(payload.attributes).some(
+        (value) => typeof value !== "string" && !isFiniteNumber(value),
+      )
+    ) {
+      return "fault.attributes values must be strings or numbers";
+    }
+    return null;
+  }
+
+  if (event.type === "diag_result") {
+    if (!isNonEmptyString(payload.task_id)) return "diag_result.task_id is required";
+    if (!readCard(payload.card)) return "diag_result.card is invalid";
+    if (!ENGINES.includes(payload.engine as never)) return "invalid diagnosis engine";
+    const evidenceError = validateEvidence(payload.evidence);
+    if (evidenceError) return evidenceError;
+    if (!isFiniteNumber(payload.elapsed_ms) || payload.elapsed_ms < 0) {
+      return "diag_result.elapsed_ms must be non-negative";
+    }
+    if (payload.model !== null) return validateModelUsage(payload.model);
+    return null;
+  }
+
+  if (event.type === "repair_result") {
+    if (!isNonEmptyString(payload.task_id)) return "repair_result.task_id is required";
+    if (!REPAIR_ACTIONS.includes(payload.action as never)) return "invalid repair action";
+    if (typeof payload.ok !== "boolean") return "repair_result.ok must be boolean";
+    if (typeof payload.detail !== "string") return "repair_result.detail must be a string";
+    const verificationError = validateVerification(payload.verification);
+    if (verificationError) return verificationError;
+    if (!isFiniteNumber(payload.elapsed_ms) || payload.elapsed_ms < 0) {
+      return "repair_result.elapsed_ms must be non-negative";
+    }
+    return null;
+  }
+
+  if (event.type === "guardian") {
+    if (!GUARDIAN_STAGES.includes(payload.stage as never)) return "invalid guardian stage";
+    if (typeof payload.detail !== "string") return "guardian.detail must be a string";
+    if (!isRecord(payload.attributes)) return "guardian.attributes must be an object";
+    return null;
+  }
+
+  return validateModelUsage(payload);
+}
+
+function validateTaskOwnership(event: UplinkEvent): string | null {
+  if (event.type !== "diag_result" && event.type !== "repair_result") return null;
+  const task = tasks.find((entry) => entry.task_id === event.payload.task_id);
+  if (!task) return null;
+  if (task.instance_id !== event.instance_id) {
+    return "event instance does not own this task";
+  }
+  if (
+    event.type === "repair_result" &&
+    task.card &&
+    task.card.action !== event.payload.action
+  ) {
+    return "repair action does not match the confirmed card";
+  }
+  return null;
 }
 
 function applyDiagnosis(
@@ -448,6 +660,7 @@ function applyDiagnosis(
   const engine: DiagnosisEngine = event.payload.engine;
   task.card = card;
   task.evidence = event.payload.evidence;
+  task.engine = engine;
   task.status = "pending_confirm";
   task.updated_ts = nowSec();
   addAudit(
@@ -489,13 +702,13 @@ function applyRepairResult(
   const instance = ensureInstance(task.instance_id);
   instance.last_heartbeat_ts = nowSec();
   if (ok && verification.ok) {
-    instance.status = "online";
     if (task.signature.kind === "channel") {
       instance.channels = instance.channels.map((channel) => ({
         ...channel,
         ok: true,
       }));
     }
+    instance.status = statusForInstance(instance, verification.gateway_ok);
   }
 
   recordCase(task, verification);
@@ -508,10 +721,12 @@ function applyHeartbeat(
   const instance = ensureInstance(event.instance_id);
   const payload = event.payload;
   instance.last_heartbeat_ts = nowSec();
-  instance.channels = payload.channels.map((channel) => ({
-    name: channel.name,
-    ok: channel.ok,
-  }));
+  if (payload.channels.length > 0) {
+    instance.channels = payload.channels.map((channel) => ({
+      name: channel.name,
+      ok: channel.ok,
+    }));
+  }
   instance.sidecar = {
     pid: payload.sidecar.pid,
     version: payload.sidecar.version,
@@ -523,13 +738,7 @@ function applyHeartbeat(
     gateway_ok: payload.gateway_ok,
     plugin_connected: payload.plugin_connected,
   };
-  if (!payload.gateway_ok) {
-    instance.status = "critical";
-  } else if (instance.channels.some((channel) => !channel.ok)) {
-    instance.status = "warn";
-  } else {
-    instance.status = "online";
-  }
+  instance.status = statusForInstance(instance, payload.gateway_ok);
 }
 
 function applyUsage(event: Extract<UplinkEvent, { type: "usage" }>): void {
@@ -558,6 +767,37 @@ function applyGuardian(event: Extract<UplinkEvent, { type: "guardian" }>): void 
 
 function stageForFault(kind: FaultKind): "warn" | "critical" {
   return kind === "channel" || kind === "skill_loop" ? "warn" : "critical";
+}
+
+function severityRank(status: InstanceRecord["status"]): number {
+  if (status === "critical") return 2;
+  if (status === "warn") return 1;
+  return 0;
+}
+
+function statusForInstance(
+  instance: InstanceRecord,
+  gatewayOk: boolean,
+): InstanceRecord["status"] {
+  const openTasks = tasks.filter(
+    (task) =>
+      task.instance_id === instance.instance_id &&
+      !TERMINAL_TASK_STATUSES.includes(task.status),
+  );
+  let status = instance.status;
+  for (const task of openTasks) {
+    if (severityRank(stageForFault(task.signature.kind)) > severityRank(status)) {
+      status = stageForFault(task.signature.kind);
+    }
+  }
+  const hasFailedTask = tasks.some(
+    (task) => task.instance_id === instance.instance_id && task.status === "failed",
+  );
+  if (openTasks.length > 0 || hasFailedTask) return status;
+
+  if (!gatewayOk) return "critical";
+  if (instance.channels.some((channel) => !channel.ok)) return "warn";
+  return "online";
 }
 
 function ingestEvent(event: UplinkEvent): TaskRecord | null {
@@ -631,6 +871,7 @@ function publicTask(task: TaskRecord): RepairTask {
   };
   if (task.card) result.card = task.card;
   if (task.evidence) result.evidence = task.evidence;
+  if (task.engine) result.engine = task.engine;
   if (task.result_detail !== undefined) result.result_detail = task.result_detail;
   if (task.verification) result.verification = task.verification;
   return result;
@@ -775,6 +1016,100 @@ function seed(): void {
 
 /* ---------- 演示：模拟边车一侧 ---------- */
 
+function commandExpired(deadline: number | null): boolean {
+  return deadline !== null && nowSec() >= deadline;
+}
+
+function failStalledTask(task: TaskRecord, phase: "diagnose" | "repair"): void {
+  task.status = "failed";
+  task.result_detail =
+    phase === "diagnose"
+      ? `边车诊断超过 ${COMMAND_ATTEMPT_LIMIT} 次尝试仍未完成`
+      : `边车修复超过 ${COMMAND_ATTEMPT_LIMIT} 次尝试仍未完成`;
+  task.updated_ts = nowSec();
+  addAudit(
+    task.instance_id,
+    task.task_id,
+    "result",
+    task.result_detail,
+    { phase, attempts: phase === "diagnose" ? task.diagnose_attempts : task.repair_attempts },
+  );
+}
+
+function nextDiagnoseCommand(task: TaskRecord): Command | null {
+  if (task.status !== "diagnosing") return null;
+  const expired = commandExpired(task.diagnose_deadline_ts);
+  if (task.diagnose_dispatched && !expired) return null;
+
+  if (expired) {
+    if (task.diagnose_attempts >= COMMAND_ATTEMPT_LIMIT) {
+      failStalledTask(task, "diagnose");
+      return null;
+    }
+    task.diagnose_attempts += 1;
+    task.diagnose_dispatched = false;
+    task.diagnose_deadline_ts = nowSec() + DIAGNOSE_LEASE_SEC;
+    addAudit(
+      task.instance_id,
+      task.task_id,
+      "redrive",
+      `诊断命令租约到期，第 ${task.diagnose_attempts} 次重投`,
+      { command_id: task.diagnose_command_id, attempts: task.diagnose_attempts },
+    );
+  } else if (task.diagnose_deadline_ts === null) {
+    task.diagnose_attempts = 1;
+    task.diagnose_deadline_ts = nowSec() + DIAGNOSE_LEASE_SEC;
+  }
+
+  task.diagnose_command_id ??= newCommandId();
+  task.updated_ts = nowSec();
+  return {
+    kind: "diagnose",
+    command_id: task.diagnose_command_id,
+    task_id: task.task_id,
+    signature: task.signature,
+    deadline_ts: task.diagnose_deadline_ts,
+  };
+}
+
+function nextRepairCommand(task: TaskRecord): Command | null {
+  if (task.status !== "executing" || !task.card) return null;
+  const expired = commandExpired(task.repair_deadline_ts);
+  if (task.repair_dispatched && !expired) return null;
+
+  if (expired) {
+    if (task.repair_attempts >= COMMAND_ATTEMPT_LIMIT) {
+      failStalledTask(task, "repair");
+      return null;
+    }
+    task.repair_attempts += 1;
+    task.repair_dispatched = false;
+    task.repair_deadline_ts = nowSec() + REPAIR_LEASE_SEC;
+    addAudit(
+      task.instance_id,
+      task.task_id,
+      "redrive",
+      `修复命令租约到期，第 ${task.repair_attempts} 次重投`,
+      { command_id: task.repair_command_id, attempts: task.repair_attempts },
+    );
+  } else if (task.repair_deadline_ts === null) {
+    task.repair_attempts = 1;
+    task.repair_deadline_ts = nowSec() + REPAIR_LEASE_SEC;
+  }
+
+  task.repair_command_id ??= newCommandId();
+  task.updated_ts = nowSec();
+  return {
+    kind: "repair",
+    command_id: task.repair_command_id,
+    task_id: task.task_id,
+    action: task.card.action,
+    action_params: task.card.action_params,
+    signature: task.signature,
+    deadline_ts: task.repair_deadline_ts,
+  };
+}
+
 function acknowledgeDiagnose(task: TaskRecord): void {
   task.diagnose_dispatched = true;
   task.updated_ts = nowSec();
@@ -782,7 +1117,7 @@ function acknowledgeDiagnose(task: TaskRecord): void {
 
 function acknowledgeRepair(task: TaskRecord): void {
   task.repair_dispatched = true;
-  task.command_id = newCommandId();
+  task.repair_command_id ??= newCommandId();
   task.updated_ts = nowSec();
   if (!task.card) return;
   addAudit(
@@ -821,7 +1156,7 @@ function simulateSidecar(taskId: string, scenarioId: keyof typeof DEMO_SCENARIOS
         model:
           evidence.confidence === "high"
             ? {
-                model: "deepseek-chat",
+                model: "deepseek-flash",
                 input_tokens: 820,
                 output_tokens: 160,
                 estimated_cost_usd: 0.0003,
@@ -885,7 +1220,7 @@ seed();
 
 /* ---------- HTTP ---------- */
 
-const app = new Hono();
+export const app = new Hono();
 app.use("*", cors());
 
 app.post("/api/events", async (c) => {
@@ -898,6 +1233,14 @@ app.post("/api/events", async (c) => {
   const result = validateUplinkEvent(body);
   if (!result.ok) {
     return c.json({ error: result.error }, 400);
+  }
+  const payloadError = validateEventPayload(result.event);
+  if (payloadError) {
+    return c.json({ error: payloadError }, 400);
+  }
+  const ownershipError = validateTaskOwnership(result.event);
+  if (ownershipError) {
+    return c.json({ error: ownershipError }, 400);
   }
   const task = ingestEvent(result.event);
   return c.json({ ok: true, task_id: task?.task_id ?? null });
@@ -1022,48 +1365,28 @@ app.get("/api/commands/pending", (c) => {
   if (!instanceId) {
     return c.json({ error: "instance_id is required" }, 400);
   }
-  const diagnose = tasks
+  const diagnosing = tasks
     .filter(
       (entry) =>
-        entry.instance_id === instanceId &&
-        entry.status === "diagnosing" &&
-        !entry.diagnose_dispatched,
+        entry.instance_id === instanceId && entry.status === "diagnosing",
     )
-    .sort((left, right) => left.created_ts - right.created_ts)[0];
-  if (diagnose) {
-    const command: Command = {
-      kind: "diagnose",
-      command_id: newCommandId(),
-      task_id: diagnose.task_id,
-      signature: diagnose.signature,
-      deadline_ts: diagnose.created_ts + 60,
-    };
-    diagnose.command_id = command.command_id;
-    return c.json(command);
+    .sort((left, right) => left.created_ts - right.created_ts);
+  for (const task of diagnosing) {
+    const command = nextDiagnoseCommand(task);
+    if (command) return c.json(command);
   }
 
-  const repair = tasks
+  const executing = tasks
     .filter(
       (entry) =>
-        entry.instance_id === instanceId &&
-        entry.status === "executing" &&
-        !entry.repair_dispatched &&
-        Boolean(entry.card),
+        entry.instance_id === instanceId && entry.status === "executing",
     )
-    .sort((left, right) => left.created_ts - right.created_ts)[0];
-  if (!repair?.card) return c.json(null);
-
-  const command: Command = {
-    kind: "repair",
-    command_id: newCommandId(),
-    task_id: repair.task_id,
-    action: repair.card.action,
-    action_params: repair.card.action_params,
-    signature: repair.signature,
-    deadline_ts: nowSec() + 300,
-  };
-  repair.command_id = command.command_id;
-  return c.json(command);
+    .sort((left, right) => left.created_ts - right.created_ts);
+  for (const task of executing) {
+    const command = nextRepairCommand(task);
+    if (command) return c.json(command);
+  }
+  return c.json(null);
 });
 
 app.post("/api/commands/:taskId/ack", async (c) => {
@@ -1073,29 +1396,48 @@ app.post("/api/commands/:taskId/ack", async (c) => {
   try {
     body = await c.req.json();
   } catch {
-    body = {};
+    return c.json({ error: "invalid JSON body" }, 400);
   }
-  const commandId =
-    body && typeof body === "object" && "command_id" in body
-      ? String((body as { command_id?: unknown }).command_id ?? "")
-      : "";
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return c.json({ error: "ack body must be an object" }, 400);
+  }
+  const instanceId = String(
+    (body as { instance_id?: unknown }).instance_id ?? "",
+  );
+  const commandId = String(
+    (body as { command_id?: unknown }).command_id ?? "",
+  );
+  if (!instanceId) {
+    return c.json({ error: "instance_id is required" }, 400);
+  }
+  if (instanceId !== task.instance_id) {
+    return c.json({ error: "instance does not own this task" }, 400);
+  }
+  if (!commandId) {
+    return c.json({ error: "command_id is required" }, 400);
+  }
+
   const phase: "diagnose" | "repair" =
     task.status === "diagnosing" ? "diagnose" : "repair";
   if (task.status !== "diagnosing" && task.status !== "executing") {
     return c.json({ error: "task is not waiting for the sidecar" }, 409);
   }
-  if (phase === "diagnose" && task.diagnose_dispatched) {
+  const dispatched =
+    phase === "diagnose" ? task.diagnose_dispatched : task.repair_dispatched;
+  const deadline =
+    phase === "diagnose" ? task.diagnose_deadline_ts : task.repair_deadline_ts;
+  const expectedCommandId =
+    phase === "diagnose" ? task.diagnose_command_id : task.repair_command_id;
+  if (dispatched) {
     return c.json({ error: "command already acknowledged" }, 409);
   }
-  if (phase === "repair" && task.repair_dispatched) {
-    return c.json({ error: "command already acknowledged" }, 409);
+  if (deadline === null || expectedCommandId === null) {
+    return c.json({ error: "command has not been issued" }, 409);
   }
-  if (
-    phase === "repair" &&
-    commandId &&
-    task.command_id &&
-    commandId !== task.command_id
-  ) {
+  if (commandExpired(deadline)) {
+    return c.json({ error: "command lease expired" }, 409);
+  }
+  if (commandId !== expectedCommandId) {
     return c.json({ error: "command_id mismatch" }, 409);
   }
   if (phase === "diagnose") {
@@ -1239,7 +1581,13 @@ setInterval(() => {
   }
 }, 10_000).unref();
 
-const port = Number(process.env.PORT ?? 4200);
-serve({ fetch: app.fetch, port }, (info) => {
-  console.log(`ClawOps mock server listening on http://127.0.0.1:${info.port}`);
-});
+const isMainModule =
+  Boolean(process.argv[1]) &&
+  import.meta.url === pathToFileURL(resolve(process.argv[1] ?? "")).href;
+
+if (isMainModule) {
+  const port = Number(process.env.PORT ?? 4200);
+  serve({ fetch: app.fetch, port }, (info) => {
+    console.log(`ClawOps mock server listening on http://127.0.0.1:${info.port}`);
+  });
+}
