@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" role="img" aria-labelledby="title desc">
   <title id="title">龙虾坏了，不用自己修</title>
-  <desc id="desc">ClawOps 海报：本地部署、云端运维、用户确认、全程审计。</desc>
+  <desc id="desc">ClawOps 海报：本地部署、边车守护、用户确认、修复自检、病例自进化。</desc>
   <defs>
     <radialGradient id="glow" cx="0.8" cy="0.15" r="0.8">
       <stop offset="0" stop-color="#ff7a45" stop-opacity="0.42"/>
@@ -38,7 +38,7 @@
   <text x="100" y="170" fill="#ffb45c" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="24" font-weight="700" letter-spacing="6">CLAWOPS · 云端运维</text>
   <text x="96" y="320" fill="#fff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="94" font-weight="800">龙虾坏了，</text>
   <text x="96" y="432" fill="url(#word)" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="112" font-weight="800">不用自己修。</text>
-  <text x="102" y="502" fill="#a9c2d2" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="28">本地部署 · 云端运维 · 你确认，它修复</text>
+  <text x="102" y="502" fill="#a9c2d2" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="28">本地部署 · 边车守护 · 你确认，边车修复</text>
 
   <g font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="20" fill="#e4f0f7">
     <rect x="100" y="578" width="270" height="72" rx="18" fill="#102b3f" stroke="#28536b"/>
@@ -51,7 +51,7 @@
     <text x="1004" y="622">全程审计可查</text>
   </g>
 
-  <text x="100" y="774" fill="#7f9bae" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="18">模型 Key 和日志原文留在你的机器，云端只保存运维元数据。</text>
+  <text x="100" y="774" fill="#7f9bae" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="18">模型 Key 和日志原文留在你的机器；每次修复都变成一张病例，让下次诊断更准。</text>
 
   <rect x="1300" y="780" width="200" height="52" rx="26" fill="#ff7a45"/>
   <text x="1364" y="814" fill="#071421" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="20" font-weight="800">ClawOps</text>
