@@ -28,6 +28,13 @@
 | 样本 ≥ 2 | `medium` | `retrieval` |
 | 其余 | `low` | `template` |
 
+## Pi 诊断
+
+T06 使用 `@earendil-works/pi-agent-core` 与 `@earendil-works/pi-ai`。默认模型 ID 为
+`deepseek-flash`，可选 `deepseek-v4-pro`；模型名必须来自 Pi 模型目录，不要沿用
+`deepseek-chat` / `deepseek-reasoner`。诊断 agent 不允许工具调用，失败时按上述规则
+降级模板。
+
 ## 降级规则
 
 1. 仅接受完整 JSON，字段为

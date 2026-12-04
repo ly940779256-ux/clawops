@@ -4,9 +4,10 @@
 >
 > 定位：本地部署，云端运维。边车守护，病例自进化。
 >
-> 版本：2026-12-03 · 契约 v2 · 赛前准备版
+> 版本：2026-12-04 · 契约 v2 · 赛前准备版
 >
-> 架构决策见 [ADR 0001](decisions/0001-sidecar-guardian-and-case-library.md)。
+> 架构决策见 [ADR 0001](decisions/0001-sidecar-guardian-and-case-library.md)
+> 和 [ADR 0002](decisions/0002-use-pi-for-sidecar-agent.md)。
 > 本文是团队接手项目时的单一入口。原始输入完整保存在
 > [`docs/source`](source/)，用于追溯措辞和评审依据。
 
@@ -60,7 +61,9 @@
 |---|---|
 | 共享契约 v2（事件、指纹、命令、状态机、病例、规则） | 完成 |
 | 契约模拟器（全部 API、命令通道、病例库、规则蒸馏、四场景） | 完成并验收 |
-| 边车骨架（守护环、心跳、探针、轮询、ack、outbox、快照、模板诊断） | 完成，真实跑通检测与诊断 |
+| 边车骨架（守护环、心跳、探针、轮询、ack、FIFO outbox、快照、模板诊断） | 完成，真实跑通检测与诊断 |
+| Pi 本地诊断 agent 骨架（空工具、模型目录、默认拒绝工具调用） | 完成，真实模型调用待 T06 |
+| 回归测试与 CI（outbox、状态机、命令租约、脱敏、数据库迁移） | 19 个测试通过，GitHub Actions 已配置 |
 | 插件薄转发层 | 完成，真实钩子注册待 T04 |
 | 云端骨架 | 仅 `/health` 与 schema v2，业务 API 待 T08–T11 |
 | 控制台 | 未实现，待 T12 |
@@ -363,7 +366,7 @@ v2 与 v1 不兼容，v1 的事件类型已全部移除。
   },
   "elapsed_ms": 1180,
   "model": {
-    "model": "deepseek-chat",
+    "model": "deepseek-flash",
     "input_tokens": 820,
     "output_tokens": 160,
     "estimated_cost_usd": 0.0003
@@ -455,10 +458,10 @@ pending_confirm → cancelled
 | 状态 | 含义 | 谁推进 |
 |---|---|---|
 | `detected` | 云端检测到故障并建任务 | 云端（瞬时，立即进 `diagnosing`） |
-| `diagnosing` | 已下发诊断命令 | 边车回 `diag_result` |
+| `diagnosing` | 已下发诊断命令 | 边车回 `diag_result`；租约耗尽转 `failed` |
 | `pending_confirm` | 卡片已出，等用户 | 用户 confirm / reject |
 | `confirmed` | 用户已确认（瞬时） | 云端（立即进 `executing`） |
-| `executing` | 修复命令已可领取 | 边车回 `repair_result` |
+| `executing` | 修复命令已可领取 | 边车回 `repair_result`；租约耗尽转 `failed` |
 | `succeeded` | 修复且自检通过 | 终态 |
 | `failed` | 执行失败或自检未过 | 终态 |
 | `cancelled` | 用户拒绝或 30 分钟超时 | 终态 |
@@ -467,6 +470,7 @@ pending_confirm → cancelled
 
 - 非法转移一律 `409`。
 - `pending_confirm` 超过 30 分钟自动取消，写 `reject` 审计。
+- 诊断或修复命令超过租约会重投；最多 3 次，耗尽转 `failed` 并写 `result` 审计。
 - 同一实例、同一指纹已有未结束任务时不重复创建（不是报错，是直接丢弃）。
 - 任务记录里保存 `signature`、`evidence`、`verification`，前端只渲染。
 
@@ -484,8 +488,8 @@ pending_confirm → cancelled
 
 ### 3.6 命令通道
 
-边车长轮询 `GET /api/commands/pending?instance_id=`，按“先诊断后修复”的顺序
-返回最早待办命令或 `null`。
+边车按“先诊断后修复”的顺序轮询 `GET /api/commands/pending?instance_id=`，
+接口立即返回最早待办命令或 `null`。这是短轮询，不是服务端挂起的长连接。
 
 诊断命令：
 
@@ -515,14 +519,20 @@ pending_confirm → cancelled
 
 **生命周期**：
 
-1. 轮询只读，不改变任何状态，命令可被重复投递。
-2. 边车必须 `POST /api/commands/:taskId/ack`，body 带 `command_id`。
-3. ack 成功后才允许执行；重复 ack 返回 `409`。
-4. 诊断命令只在任务 `diagnosing` 时出现；修复命令只在 `executing` 时出现。
-5. 修复命令 ack 时写 `execute` 审计。
+1. 首次下发时生成 `command_id` 和租约截止时间；同一租约内重复轮询返回同一个
+   `command_id`，不会无限生成新 ID。
+2. 边车必须 `POST /api/commands/:taskId/ack`，body 同时带 `command_id` 和
+   `instance_id`。实例不匹配返回 `400`。
+3. ack 成功后才允许执行；重复 ack、ID 不匹配、租约过期都返回 `409`。
+4. 诊断租约 60 秒，修复租约 300 秒。到期未收到结果时按原 `command_id` 重投，
+   并写 `redrive` 审计。
+5. 每种命令最多尝试 3 次。耗尽后任务进入 `failed`，写 `result` 审计；
+   不把未执行的命令伪装成修复病例。
 
-`deadline_ts` 是建议值：诊断 60 秒，修复 300 秒。超时处理属于 T09 的补偿逻辑，
-当前模拟器不做强制回收。
+诊断命令只在任务 `diagnosing` 时出现；修复命令只在 `executing` 时出现。
+修复命令 ack 时写 `execute` 审计。`deadline_ts` 是租约到期的 Unix 秒，
+模拟器可用 `CLAWOPS_DIAGNOSE_LEASE_SEC`、`CLAWOPS_REPAIR_LEASE_SEC` 和
+`CLAWOPS_MAX_COMMAND_ATTEMPTS` 缩短验收时间。
 
 ### 3.7 诊断卡片与证据
 
@@ -635,7 +645,7 @@ pending_confirm → cancelled
 | GET | `/api/rules?stage=` | 规则列表，按晋升时间倒序 |
 | GET | `/api/stats` | 病例总量、成功率、规则分布、任务/故障计数 |
 | GET | `/api/commands/pending?instance_id=` | 边车专用，命令或 `null` |
-| POST | `/api/commands/:taskId/ack` | 边车专用，body `{command_id}` |
+| POST | `/api/commands/:taskId/ack` | 边车专用，body `{command_id, instance_id}` |
 
 `/api/tasks/:id` 响应示例（截断）：
 
@@ -661,7 +671,11 @@ pending_confirm → cancelled
 | 同一指纹已有活动任务 | `200`，`task_id: null` |
 | 重复 ack 同一任务 | `409 command already acknowledged` |
 | ack 时状态不符 | `409 task is not waiting for the sidecar` |
-| `command_id` 与修复命令不匹配 | `409 command_id mismatch` |
+| `command_id` 与当前命令不匹配 | `409 command_id mismatch` |
+| ack 时实例不属于任务 | `400 instance does not own this task` |
+| 结果事件实例不属于任务 | `400 event instance does not own this task` |
+| 结果动作与确认卡片不一致 | `400 repair action does not match the confirmed card` |
+| ack 时租约已过期 | `409 command lease expired` |
 | confirm/reject 非 `pending_confirm` | `409` |
 | 演示场景已有活动任务 | `409 scenario already has an active task` |
 
@@ -671,7 +685,8 @@ pending_confirm → cancelled
 
 ### 4.1 数据表
 
-`apps/cloud-server/src/db.ts`，SQLite（WAL）。云端骨架只建表，业务写入属于 T08。
+`apps/cloud-server/src/migrate.ts`，SQLite（WAL）。云端骨架负责建表与迁移，
+业务写入属于 T08。
 
 ```sql
 CREATE TABLE instances (
@@ -700,13 +715,22 @@ CREATE TABLE events (
 CREATE TABLE tasks (
   task_id TEXT PRIMARY KEY,
   instance_id TEXT NOT NULL,
-  fingerprint TEXT NOT NULL,
-  signature_json TEXT NOT NULL,
+  fingerprint TEXT NOT NULL DEFAULT '',
+  signature_json TEXT NOT NULL DEFAULT '{}',
   status TEXT NOT NULL,
   card_json TEXT,
   evidence_json TEXT,
+  engine TEXT,
   verification_json TEXT,
   result_detail TEXT,
+  diagnose_dispatched INTEGER NOT NULL DEFAULT 0,
+  repair_dispatched INTEGER NOT NULL DEFAULT 0,
+  diagnose_deadline_ts INTEGER,
+  repair_deadline_ts INTEGER,
+  diagnose_attempts INTEGER NOT NULL DEFAULT 0,
+  repair_attempts INTEGER NOT NULL DEFAULT 0,
+  diagnose_command_id TEXT,
+  repair_command_id TEXT,
   created_ts INTEGER NOT NULL,
   updated_ts INTEGER NOT NULL
 );
@@ -717,7 +741,10 @@ CREATE TABLE cases (
   task_id TEXT NOT NULL,
   fingerprint TEXT NOT NULL,
   signature_json TEXT NOT NULL,
+  card_title TEXT NOT NULL DEFAULT '',
   action TEXT NOT NULL,
+  action_params_json TEXT NOT NULL DEFAULT '{}',
+  engine TEXT NOT NULL DEFAULT 'template',
   outcome TEXT NOT NULL,
   verification_ok INTEGER NOT NULL,
   elapsed_ms INTEGER NOT NULL,
@@ -760,6 +787,11 @@ CREATE INDEX idx_audit_task ON audit_logs (task_id, id);
 注意：事件唯一索引必须带 `boot_id`。只按 `(instance_id, seq)` 会在边车换代后
 撞唯一约束——这是 v2 验收时抓到的真实缺陷。
 
+`apps/cloud-server/src/migrate.ts` 在事务中创建缺失表、补充旧列、清理旧事件重复键、
+重建索引并设置 `user_version=2`，可以重复执行。不要只依赖
+`CREATE TABLE IF NOT EXISTS` 来升级旧数据卷。迁移前建议备份 `clawops.sqlite`；
+不需要保留旧演示数据时，也可以 `docker compose down -v` 后重建。
+
 ### 4.2 故障检测矩阵
 
 #### 4.2.1 三路信号源
@@ -792,7 +824,10 @@ CREATE INDEX idx_audit_task ON audit_logs (task_id, id);
   `offline`，不回写数据库。
 - `offline` 不建修复任务：进程都没了，修复也无从下发。
 - 实例状态还会被故障严重度直接置位：`channel`/`skill_loop` → `warn`，
-  `config`/`subagent`/`gateway_down` → `critical`；修复成功后回到 `online`。
+  `config`/`subagent`/`gateway_down` → `critical`。
+- 健康心跳只负责更新在线状态、渠道与边车快照，**不能清除未结束或已失败的故障告警**。
+  有活动任务时取活动故障的最高严重度；修复成功后才允许回到 `online`。
+- 边车当前尚未采集渠道状态，心跳中的空 `channels` 表示“未知”，不会覆盖已知渠道。
 
 #### 4.2.4 检测算法（与模拟器一致）
 
@@ -824,6 +859,7 @@ detect(kind, payload):
 | 代际重置 | `boot_id` 变化 | `last_seq` 归零，允许新代际从 1 开始 |
 | 任务去重 | `(instance_id, fingerprint)` + 活动状态 | 同类故障只保留一个未结束任务 |
 | 待确认超时 | `pending_confirm` 30 分钟 | 自动 `cancelled` + `reject` 审计 |
+| 命令租约 | 诊断 60 秒、修复 300 秒，最多 3 次 | 到期按原 `command_id` 重投，耗尽转 `failed` |
 | 离线判定 | `last_heartbeat_ts` > 30 秒 | 状态判 `offline`，不建任务 |
 
 #### 4.2.6 当前检测能力边界
@@ -917,7 +953,8 @@ updated_ts = 最近一条 created_ts
 | `confirm` | 用户确认 | 用户确认了修复方案 |
 | `reject` | 用户拒绝或超时 | 任务超过 30 分钟未确认，已自动取消 |
 | `execute` | 修复命令 ack | 边车已接管修复指令：重新授权并重连渠道 |
-| `result` | 收到 `repair_result` | 修复成功：…（含自检详情） |
+| `result` | 收到 `repair_result` 或命令耗尽 | 修复成功/失败：…（含自检或超时详情） |
+| `redrive` | 命令租约到期重投 | 修复命令租约到期，第 N 次重投 |
 | `case` | 病例入库 | 病例已入库：…（含最新成功率） |
 | `rule` | 规则生成/晋升 | 云端从病例库总结出新规则：… |
 | `ai_usage` | 收到 `usage` | 模型 … 使用 … tokens，估算 $… |
@@ -929,7 +966,8 @@ updated_ts = 最近一条 created_ts
 detect → diagnose → confirm → execute → result → case
 ```
 
-失败任务同样有 `result` 与 `case`（`outcome=failed`），这样失败也能进入病例库。
+失败任务同样有 `result`；已执行过修复的失败也写 `case`（`outcome=failed`）。
+命令重投耗尽而从未执行修复时只写 `result`，不伪造修复病例。
 
 ### 4.5 实现状态矩阵
 
@@ -966,7 +1004,7 @@ detect → diagnose → confirm → execute → result → case
 | 心跳 | 10 秒 | 组装并上报 `heartbeat` | `sendHeartbeat()` |
 | Gateway 探针 | 5 秒 | 探 `/healthz`，状态翻转时上报 `guardian` + `fault` | `probeLoop()` |
 | 命令轮询 | 2 秒；有活时 250 毫秒 | 取命令 → ack → 执行 → 回报 | `commandLoop()` |
-| outbox 重放 | 每次上报成功后 | 按序补发失败事件 | `Uplink.flush()` |
+| outbox 重放 | 每次上报入队时 | 单通道按序补发；首个失败即停止 | `Uplink.flush()` |
 
 循环之间不共享可变状态，唯一共享的是 `Uplink` 的序号与 outbox。
 
@@ -999,6 +1037,24 @@ detect → diagnose → confirm → execute → result → case
 ```
 
 当前骨架实现 ①②③④降级⑤；AI 诊断是 T06。`model` 在降级路径下必须为 `null`。
+
+#### 5.4.1 Pi agent 运行时
+
+T06 使用官方 `@earendil-works/pi-agent-core` 和 `@earendil-works/pi-ai`
+（固定 `1.8.0`），而不是另写一套模型循环。`apps/sidecar/src/agent.ts` 已完成
+provider 注册、模型选择、系统提示词与工具护栏：
+
+- `createPiDiagnosisAgent()` 创建空工具集 agent，`beforeToolCall` 默认拒绝任何工具。
+- 系统提示词只允许输出契约卡片 JSON，不允许输出 Key 或复述原始日志。
+- 默认 `CLAWOPS_MODEL_PROVIDER=deepseek`、`CLAWOPS_MODEL=deepseek-flash`；
+  可选 `deepseek-v4-pro`。这些是 **Pi 模型目录的 ID**，不要沿用旧的
+  `deepseek-chat` / `deepseek-reasoner`。
+- 凭据由 Pi provider 从 `DEEPSEEK_API_KEY` 读取，只留在用户机器。
+- Pi 不负责权限沙箱；回环监听、脱敏、确认、动作白名单、超时和审计都由 ClawOps
+  自己执行。
+- 当前只验证 agent 创建与模型选择，**不调用真实模型**。真实调用和用量记录属于 T06。
+
+详见 [ADR 0002](decisions/0002-use-pi-for-sidecar-agent.md)。
 
 ### 5.5 修复流程与快照
 
@@ -1042,11 +1098,14 @@ detect → diagnose → confirm → execute → result → case
 
 ### 5.7 outbox 语义
 
-- 发送失败：事件进入内存队列 + 追加到 `outbox.jsonl`。
-- 发送成功：先 `flush()` 补发队列，再返回。
-- 补发顺序按入队顺序；单个事件失败不影响后续尝试，但会在下一次 flush 继续排在前。
-- 语义是**至少一次**：同一事件可能重复到达云端，云端靠 `(boot_id, seq)` 去重。
-- `heartbeat` 也走 outbox：宁可补发一条旧心跳，也不丢状态变化。
+- 每次上报先把事件追加到内存队列和 `outbox.jsonl`，再尝试网络发送。
+- 所有 `post()` 与 `flush()` 通过同一条 Promise 链串行执行，避免心跳、探针和命令
+  并发写队列时相互覆盖。
+- 每次只发送队首事件：成功后出队并重写文件；失败立即停止，后续事件绝不越过它。
+- 边车重启时先读取 outbox，再发送新事件。即使云端已经收到、边车在确认前崩溃，
+  重放产生的重复事件也会被云端 `(boot_id, seq)` 去重。
+- 语义是**至少一次且保持顺序**：不会因为一次短暂断网而静默丢掉旧故障或旧结果。
+- `heartbeat` 也走 outbox，与诊断、修复结果共用同一顺序通道。
 
 ### 5.8 本地 HTTP 接口
 
@@ -1094,6 +1153,11 @@ detect → diagnose → confirm → execute → result → case
 | `CLAWOPS_HEARTBEAT_MS` | `10000` | 心跳周期 |
 | `CLAWOPS_PROBE_MS` | `5000` | 探针周期 |
 | `CLAWOPS_POLL_MS` | `2000` | 空闲轮询周期 |
+| `CLAWOPS_MODEL_PROVIDER` | `deepseek` | Pi provider ID |
+| `CLAWOPS_MODEL` | `deepseek-flash` | Pi 模型目录中的模型 ID |
+
+Pi 还读取 provider 自己的凭据环境变量，例如 `DEEPSEEK_API_KEY`。ClawOps 配置不保存
+模型 Key，也不会把 Key 写入事件、日志或病例。
 
 没有配置文件，只有环境变量；这是刻意的最小化，避免再接一套配置解析。
 
@@ -1107,6 +1171,7 @@ detect → diagnose → confirm → execute → result → case
 | `outbox_depth` 持续增长 | 云端不可达 / URL 错 | curl 云端 `/health`，检查 `CLAWOPS_CLOUD_URL` |
 | 任务停在 `diagnosing` | 边车没轮询或 ack 失败 | 看边车日志与 `/api/commands/pending` 返回 |
 | 任务停在 `executing` | 修复命令未被 ack，或 repair_result 没发出 | 同上，检查 ack 返回码 |
+| 任务因租约耗尽失败 | 边车崩溃、ack 后未执行或结果未到达 | 查 `redrive` 审计与边车日志；修复后重建任务 |
 | 事件“发了但云端没有” | 同代际 `seq` 重复（旧状态目录） | 删除 `runtime.json` 换代际，或检查 seq |
 | 快照目录为空 | `OPENCLAW_CONFIG` 路径不存在 | 确认配置文件真实路径 |
 
@@ -1292,7 +1357,7 @@ CLAWOPS_GATEWAY_URL=http://127.0.0.1:18790 npm run dev:sidecar
 
 ```text
 ghcr.io/ly940779256-ux/clawops/openclaw-test:2026.12.1
-digest: sha256:3632920c5cf57e8044f5230ede8cd715932923e4f9c8d77465fb9ce6d9ad324b
+digest: sha256:8175c0982131dd255eb83098c064f91fda6d55535db753d5164e8dde9910ad2c
 ```
 
 - 基于官方 OpenClaw `2026.12.1`，约 2.99 GB。
@@ -1330,7 +1395,7 @@ Remove-Item $keyFile
 ```text
 ghcr.io/ly940779256-ux/clawops/cloud-server:latest
 ghcr.io/ly940779256-ux/clawops/mock-server:latest
-manifest: sha256:d6d788fc71e0ddfce285ed0c4acf0987c916cdfb14b2eaa08ed7d66d023fb62d
+manifest: sha256:45bbf416dd4696a4a380dc4681b835dec8fdbd9b4285414de2cf169de8d9c657
 ```
 
 ```bash
@@ -1341,7 +1406,7 @@ docker compose ps            # 两个 healthy
 docker compose down
 ```
 
-- 镜像约 301 MB，Azure Linux Node 24，两阶段构建，非 root。
+- 镜像约 305 MB，Azure Linux Node 24，两阶段构建，非 root。
 - 云端首启建 v2 表；模拟器启动即可返回 56 条种子病例。
 - 边车**不在**兜底范围：必须跑在用户机器上。
 - Git Bash 下 `docker run -e CLAWOPS_DATA_DIR=/data` 会被路径转换，需
@@ -1375,10 +1440,10 @@ docker compose down
 
 | 编号 | 任务 | 验收 | 工时 | 依赖 |
 |---|---|---|---|---|
-| T03 | 边车守护与传输 | 心跳、outbox、命令轮询、ack、快照全部可用；插件能拉起边车 | 2h | 骨架 |
+| T03 | 边车守护与传输 | FIFO outbox、命令轮询、ack、快照全部可用；插件能拉起边车 | 2h | 骨架 |
 | T04 | 插件钩子转发 | 五类钩子按契约到达边车，不阻塞 Gateway | 2h | 环境包 |
 | T05 | 边车故障判定 | 钩子数据生成合法指纹，四类故障可上报 | 3h | T03/T04 |
-| T06 | 本地 AI 诊断 | 用户 Key 生成卡片；检索证据；AI 失败静默降级 | 3h | T03 |
+| T06 | 本地 AI 诊断 | 使用 Pi agent 与用户 Key 生成卡片；检索证据；失败静默降级 | 3h | T03 |
 | T07 | 修复执行器 | 4 条 runbook 可执行、快照回滚、自检通过 | 3h | T03 |
 | T08 | 云端接入存储 | 事件去重落库、实例/任务/病例/审计可查 | 3h | 模拟器 |
 | T09 | 检测与状态机 | 5 类规则、命令分发、30 分钟超时取消 | 3h | 模拟器 |
@@ -1423,7 +1488,9 @@ H12 后不加功能。任务超期 50% 立即降级，保 4 个场景中的至�
 |---|---|
 | 契约 v2（事件、指纹、命令、状态机、动作、病例、规则） | 完成 |
 | 契约模拟器（全部 API、命令通道、病例库、规则蒸馏、4 场景） | 完成并验收 |
-| 边车骨架（守护环、心跳、探针、轮询、ack、outbox、快照、模板诊断） | 完成，真实跑通检测与诊断 |
+| 边车骨架（守护环、心跳、探针、轮询、ack、FIFO outbox、快照、模板诊断） | 完成，真实跑通检测与诊断 |
+| Pi 本地诊断 agent 骨架（空工具、模型目录、默认拒绝工具调用） | 完成，真实模型调用待 T06 |
+| 回归测试与 CI（outbox、状态机、租约、脱敏、迁移、Pi 骨架） | 19 个测试通过，GitHub Actions 已配置 |
 | 插件薄转发层 | 完成，钩子注册待 T04 |
 | OpenClaw 隔离环境包 | 完成，18790 可用，配置指向边车 |
 | 4 个故障开关 | 完成，驱动模拟器闭环 |
@@ -1437,6 +1504,7 @@ H12 后不加功能。任务超期 50% 立即降级，保 4 个场景中的至�
 
 ```powershell
 npm run typecheck                 # 五个 workspace
+npm test                          # 19 个回归测试
 npm run dev:mock                  # 模拟器 4200
 npm run dev:sidecar               # 边车 18791
 .\tools\env\up.ps1 -Reset         # 隔离龙虾 18790
@@ -1450,15 +1518,20 @@ docker compose up -d              # 云端兜底 4100 + 模拟器 4200
 |---|---|---|---|
 | 1 | 四场景闭环 | `POST /demo/play?scenario=1..4` → 等 1.8s → confirm → 等 2s | 状态 `succeeded`；审计含 detect/diagnose/confirm/execute/result/case |
 | 2 | 诊断证据 | 场景 1 后查 `/api/tasks/:id` | `evidence.sample_size=37`，`success_rate≈0.919`，`confidence=high` |
-| 3 | 命令通道 | 造新指纹 → 轮询 → ack → 诊断 → 确认 → 轮询 → ack | 两次 ack 均 200；修复命令只在 `executing` 出现 |
-| 4 | 重复 ack | 对同一任务再 ack | `409 command already acknowledged` |
+| 3 | 命令通道 | 造新指纹 → 轮询 → 带实例 ID ack → 诊断 → 确认 → 轮询 → ack | 两次 ack 均 200；同一租约内 `command_id` 不变；修复命令只在 `executing` 出现 |
+| 4 | ack 边界 | 重复 ack、错误实例、错误命令 ID、过期租约 | 分别返回 `409`、`400`、`409`、`409` |
 | 5 | 事件去重 | 同 `boot_id` 重发同 `seq` | `200`，`task_id=null` |
 | 6 | 代际重置 | 换 `boot_id`、`seq` 从 1 开始 | 事件被接受并建任务 |
-| 7 | 非法信封 | 发 v1 事件（无 `boot_id`/`seq`） | `400` |
+| 7 | 非法载荷 | 发 v1 事件或缺 `verification` 的结果 | `400`，不触发 500 |
 | 8 | 规则蒸馏 | 同一新指纹成功 5 次 | 第 3 次出 `draft`，第 5 次 `active` |
 | 9 | 边车探针 | 边车指向不存在的 Gateway | 出现 `gateway_down` 故障与 `guardian` 审计 |
-| 10 | outbox | 停云端 10 秒再恢复 | `outbox_depth` 先增后归零，事件补齐 |
-| 11 | 真实边车修复 | 确认 `gateway_down` 任务 | 任务 `failed`，detail 注明 T07 未实现，病例入库 |
+| 10 | outbox | 停云端 10 秒再恢复 | 按原顺序补齐；旧事件不被新事件越过，最终 outbox 归零 |
+| 11 | 真实边车修复 | 确认 `gateway_down` 任务 | 任务 `failed`，detail 注明 T07 未实现，病例 `engine=template` |
+| 12 | 活动告警保持 | 故障后发送健康心跳 | 未修复前仍为 `warn/critical`，成功修复后才回 `online` |
+| 13 | 命令租约 | ack 后不返回结果，缩短租约至 1 秒 | 到期出现 `redrive`；达到次数上限后任务 `failed` |
+| 14 | 跨实例结果 | 用另一实例的 ID 上报原任务结果 | `400`，原任务状态不变 |
+| 15 | JSON 脱敏 | 输入 JSON token、JWT、URL 凭据与本地路径 | 全部替换为 `[redacted]` 或 `[path]` |
+| 16 | 数据库迁移 | 在旧表结构上启动两次 | 自动补齐列和索引，重复执行不报错；唯一键含 `boot_id` |
 
 ---
 
@@ -1503,7 +1576,7 @@ Gateway 已死，插件也死了，边车仍能收到卡片、回滚配置、重
 - `main` 始终保持可运行。
 - 使用 `task/T03-sidecar-transport` 这类短分支。
 - 提交格式：`feat(mock): add reject transition audit`。
-- 合并前运行 `npm run typecheck`；涉及模拟器必须跑四场景。
+- 合并前运行 `npm run typecheck` 和 `npm test`；涉及模拟器必须跑四场景。
 - 一个提交只做一件事，不提交密钥、运行态或个人绝对路径。
 
 完整规则见 [CONTRIBUTING](../CONTRIBUTING.md)。
@@ -1564,7 +1637,7 @@ Gateway 已死，插件也死了，边车仍能收到卡片、回滚配置、重
 | 规则 / rule | 从病例总结出的“这类故障用这个动作”的候选策略，有阶段与门禁 |
 | 守护事件 / guardian | 边车生命周期与探针状态变化的事件 |
 | 命令 / command | 云端下发给边车的 `diagnose` 或 `repair` 指令 |
-| ack | 边车认领命令的动作，保证至少一次投递 |
+| ack | 边车在租约内认领命令的动作；超时重投，耗尽后任务失败 |
 | boot_id | 边车状态代际标识，状态目录重建时更新 |
 | outbox | 上报失败事件的本地队列 |
 | 快照 / snapshot | 修复前的配置副本，最多保留 5 份 |
@@ -1601,7 +1674,8 @@ Gateway 已死，插件也死了，边车仍能收到卡片、回滚配置、重
 ### 14.4 常见问题（FAQ）
 
 **为什么不用 WebSocket？**
-24 小时内长轮询足够，服务端实现和调试成本更低；命令通道只需要单向低延迟。
+24 小时内短轮询足够，服务端实现和调试成本更低；命令通道只需要单向低延迟。
+当前接口立即返回，不是服务端挂起的长轮询。
 
 **为什么云端用 SQLite？**
 零运维、单文件、演示可拷贝。多实例聚合在 24 小时内不是瓶颈。
@@ -1614,7 +1688,7 @@ Gateway 已死，插件也死了，边车仍能收到卡片、回滚配置、重
 
 **边车被杀掉会怎样？**
 当前需要手动重启；T03 实现由插件拉起与看护。边车不在时上游会看到实例
-`offline` 或心跳过期，不会误建任务。
+`offline` 或心跳过期。已 ack 但未完成的任务会按租约重投，超过尝试次数后失败。
 
 **为什么修复失败也要写病例？**
 失败样本能降低错误修法的置信度，也是“这个规则不靠谱”的证据。
@@ -1625,7 +1699,7 @@ Gateway 已死，插件也死了，边车仍能收到卡片、回滚配置、重
 
 **边车会不会读到用户聊天？**
 不会。它只读健康状态、工具调用元数据、脱敏错误摘要；`redact.ts` 是出端闸门，
-测试用例覆盖了 Key、Bearer、绝对路径。
+回归测试覆盖 Key、Bearer、JSON 键值、JWT、URL 凭据与绝对路径。
 
 **演示时能说自己“会自学习”吗？**
 可以说“从历史病例学习”，不能暗示模型训练或权重更新。措辞见 4.3.4。
@@ -1644,3 +1718,14 @@ Gateway 已死，插件也死了，边车仍能收到卡片、回滚配置、重
 | 修复判定 | 只看 `ok` | `ok && verification.ok` |
 | 云端表 | instances/events/tasks/audit | 增加 cases/rules，任务与事件扩字段 |
 | 任务编号 | T03–T15 | T03–T18（拆出边车与病例库） |
+
+### 14.6 2026-12-04 审计整改
+
+- outbox 改为先落盘、Promise 链串行、队首失败即停止，避免断线后旧事件被新事件覆盖。
+- 健康心跳不再清除活动故障；空渠道列表只表示未知。
+- 命令引入租约与 `redrive`，ack 同时校验 `instance_id` 和 `command_id`。
+- 诊断/修复结果做深度校验和实例归属检查，病例保存真实 `engine`。
+- 脱敏增加 JSON 键值、JWT、URL 凭据与更多路径形式。
+- 云端增加可重复执行的 schema 迁移。
+- 本地诊断 agent 选用 Pi 1.8.0，Node.js 要求提升至 `>=22.19.0`。
+- 增加 19 个回归测试和 GitHub Actions。

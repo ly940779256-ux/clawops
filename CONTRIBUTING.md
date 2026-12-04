@@ -14,7 +14,8 @@ npm install
 
 - `main` 保持可运行，不直接在 `main` 上开发赛前未验收的功能。
 - 每个任务使用短分支：`task/T03-sidecar-transport`、`task/T12-console`。
-- 合并进 `main` 前必须通过 `npm run typecheck`，涉及模拟器时还要跑四个场景。
+- 合并进 `main` 前必须通过 `npm run typecheck` 和 `npm test`，涉及模拟器时还要跑四个场景。
+GitHub Actions 会执行同样的检查。
 
 ## 提交
 

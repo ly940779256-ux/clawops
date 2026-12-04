@@ -37,7 +37,7 @@
 
   <rect x="116" y="428" width="448" height="168" rx="18" fill="#143042" stroke="#3c6b85"/>
   <text x="142" y="468" fill="#fff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="20" font-weight="600">clawops-sidecar  :18791 独立进程</text>
-  <text x="142" y="500" fill="#9eb8c8" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="15">守护环 · 采集 · 脱敏 · 本地诊断</text>
+  <text x="142" y="500" fill="#9eb8c8" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="15">守护环 · 采集 · 脱敏 · Pi 本地诊断</text>
   <text x="142" y="528" fill="#9eb8c8" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="15">修复 · 自检 · 配置快照 · outbox</text>
   <text x="142" y="566" fill="#ffb45c" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="15" font-weight="600">Gateway 死掉时，它仍然活着</text>
 

@@ -17,8 +17,8 @@ OpenClaw Gateway 18790
   └ clawops-agent 插件       只做钩子转发，不碰云端和模型
        │ 127.0.0.1:18791
        ▼
-clawops-sidecar 边车         守护环、采集、脱敏、诊断、修复、自检、快照
-       │ 上行事件 / 长轮询 + ack
+clawops-sidecar 边车         守护环、采集、脱敏、Pi 诊断、修复、自检、快照
+       │ 上行事件 / 轮询 + ack
        ▼
 cloud-server 4100            检测、状态机、病例库、规则蒸馏、审计
        ▲
@@ -34,7 +34,9 @@ cloud-server 4100            检测、状态机、病例库、规则蒸馏、审
 |---|---|
 | 共享契约 v2（事件、指纹、命令、状态机、动作、病例、规则） | 完成 |
 | 契约模拟器（全部 API + 命令通道 + 病例库 + 规则蒸馏 + 4 场景） | 完成并验收 |
-| 边车骨架（守护环、心跳、探针、轮询、ack、outbox、快照、模板诊断） | 完成，真实跑通检测与诊断 |
+| 边车骨架（守护环、心跳、探针、轮询、ack、FIFO outbox、快照、模板诊断） | 完成，真实跑通检测与诊断 |
+| Pi 本地诊断 agent 骨架（空工具、模型目录、护栏） | 完成，真实模型调用待 T06 |
+| 回归测试与 CI（outbox、状态机、租约、脱敏、迁移） | 19 个测试通过，GitHub Actions 已配置 |
 | 插件薄转发层 | 完成，真实钩子注册待 T04 |
 | OpenClaw 隔离环境包（固定版本、插件挂载、4 个故障开关） | 完成 |
 | 5 类人话诊断模板 | 完成 |
@@ -60,10 +62,12 @@ docs                    主手册、ADR、架构图、演示脚本、诊断文�
 
 ## 快速启动
 
-要求：Node.js >= 20、OpenClaw `2026.12.1`、npm。
+要求：Node.js >= 22.19、OpenClaw `2026.12.1`、npm。
 
 ```powershell
 npm install
+npm run typecheck
+npm test
 npm run dev:mock
 ```
 
@@ -152,7 +156,7 @@ docker compose down
 没有 `gh` 时，使用具备 `read:packages` 权限的 GitHub PAT 登录 GHCR。
 
 > **镜像状态：** `cloud-server:latest` 与 `mock-server:latest` 已按契约 v2 重新构建并
-> 推送（manifest `sha256:d6d788fc71e0ddfce285ed0c4acf0987c916cdfb14b2eaa08ed7d66d023fb62d`），
+> 推送（manifest `sha256:45bbf416dd4696a4a380dc4681b835dec8fdbd9b4285414de2cf169de8d9c657`），
 > 首启建表包含 `cases` 与 `rules`。云端骨架当前只暴露 `/health`，业务 API 属于
 > T08–T11。
 
@@ -176,13 +180,16 @@ docker compose -f .\tools\fixtures\openclaw-test\compose.yml up -d
 个人配置种子、飞书插件和测试驱动。测试 Key 在私有镜像层中，演示结束后必须轮换，
 禁止公开该镜像。场景 3、4 使用确定性测试遥测，不是真实模型故障。
 
-驱动已随镜像重建为契约 v2（fault 事件 + 诊断/修复命令 + ack）：
-`sha256:3632920c5cf57e8044f5230ede8cd715932923e4f9c8d77465fb9ce6d9ad324b`。
+驱动已随镜像重建为契约 v2（fault 事件 + 诊断/修复命令 + ack），
+分块续传后的 digest 为
+`sha256:8175c0982131dd255eb83098c064f91fda6d55535db753d5164e8dde9910ad2c`。
+大层上传超时时，可使用 `tools/oci-chunked-push.mjs` 按 4 MiB 分块并断点续传，
+用法见该目录 README。
 
 ## 相关文档
 
 - [项目主手册](docs/ClawOps-项目主手册.md)
-- [架构决策：边车与病例库](docs/decisions/0001-sidecar-guardian-and-case-library.md)
+- 架构决策：[边车与病例库](docs/decisions/0001-sidecar-guardian-and-case-library.md)、[边车诊断使用 Pi](docs/decisions/0002-use-pi-for-sidecar-agent.md)
 - [架构图](docs/architecture.svg)
 - [90 秒与 30 秒演示脚本](docs/demo-scripts.md)
 - [诊断模板](docs/diagnosis-templates.md)
