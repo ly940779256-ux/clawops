@@ -55,6 +55,16 @@ function parseJson<T>(value: unknown, fallback: T): T {
   }
 }
 
+function statusForFault(kind: FaultKind): "warn" | "critical" {
+  return kind === "channel" ||
+    kind === "skill_loop" ||
+    kind === "message_delivery" ||
+    kind === "automation" ||
+    kind === "dependency"
+    ? "warn"
+    : "critical";
+}
+
 const TERMINAL = new Set<string>(TERMINAL_TASK_STATUSES);
 const ACTIVE = new Set<string>(ACTIVE_TASK_STATUSES);
 
@@ -149,7 +159,7 @@ export class CloudStore {
 
   private openTasks(instanceId: string): Row[] {
     return this.query(
-      "SELECT * FROM tasks WHERE instance_id = ? AND status NOT IN ('succeeded','failed','cancelled')",
+      "SELECT * FROM tasks WHERE instance_id = ? AND status NOT IN ('succeeded','recovered','failed','cancelled')",
       instanceId,
     );
   }
@@ -165,10 +175,7 @@ export class CloudStore {
         null,
       );
       if (!signature) continue;
-      const faultStatus =
-        signature.kind === "channel" || signature.kind === "skill_loop"
-          ? "warn"
-          : "critical";
+      const faultStatus = statusForFault(signature.kind);
       if (rank(faultStatus) > rank(status)) status = faultStatus;
     }
     const failed = this.queryOne(
@@ -364,7 +371,7 @@ export class CloudStore {
     detection: { action: RepairAction; action_params: Record<string, unknown> },
   ): string | null {
     const existing = this.queryOne(
-      `SELECT task_id FROM tasks WHERE instance_id = ? AND fingerprint = ? AND status NOT IN ('succeeded','failed','cancelled') LIMIT 1`,
+      `SELECT task_id FROM tasks WHERE instance_id = ? AND fingerprint = ? AND status NOT IN ('succeeded','recovered','failed','cancelled') LIMIT 1`,
       event.instance_id,
       event.signature.fingerprint,
     );
@@ -429,10 +436,7 @@ export class CloudStore {
 
   private applyFault(event: FaultEvent): string | null {
     const instance = this.ensureInstance(event.instance_id);
-    const status =
-      event.signature.kind === "channel" || event.signature.kind === "skill_loop"
-        ? "warn"
-        : "critical";
+    const status = statusForFault(event.signature.kind);
     const channels = parseJson<{ name: string; ok: boolean }[]>(
       instance.channels_json,
       [],
@@ -460,6 +464,40 @@ export class CloudStore {
     return this.createTask(event, detection);
   }
 
+  private applyRecovery(
+    event: Extract<UplinkEvent, { type: "recovery" }>,
+  ): void {
+    const rows = this.query(
+      `SELECT * FROM tasks WHERE instance_id = ? AND fingerprint = ?
+       AND status IN ('diagnosing','notified')`,
+      event.instance_id,
+      event.payload.fingerprint,
+    );
+    for (const task of rows) {
+      this.run(
+        `UPDATE tasks SET status = 'recovered', result_detail = ?, updated_ts = ? WHERE task_id = ?`,
+        event.payload.detail,
+        this.now(),
+        task.task_id,
+      );
+      this.audit(
+        event.instance_id,
+        String(task.task_id),
+        "recovered",
+        `异常已恢复：${event.payload.detail}`,
+        event.payload,
+      );
+    }
+    if (rows.length === 0) return;
+    const instance = this.ensureInstance(event.instance_id);
+    const sidecar = parseJson<{ gateway_ok?: boolean }>(instance.sidecar_json, {});
+    this.run(
+      "UPDATE instances SET status = ? WHERE instance_id = ?",
+      this.statusForInstance(instance, sidecar.gateway_ok === true),
+      event.instance_id,
+    );
+  }
+
   private applyDiagnosis(
     event: Extract<UplinkEvent, { type: "diag_result" }>,
   ): StoreResult {
@@ -475,12 +513,19 @@ export class CloudStore {
       return { ok: false, status: 400, error: "diagnosis card is invalid" };
     }
     const card = event.payload.card;
+    const signature = parseJson<FaultSignature>(task.signature_json, {} as FaultSignature);
+    if (card.action !== ACTION_FOR_KIND[signature.kind]) {
+      return { ok: false, status: 400, error: "diagnosis action does not match the fault kind" };
+    }
     const engine = event.payload.engine;
+    const notifyOnly = card.action === "notify_only";
     this.run(
-      `UPDATE tasks SET card_json = ?, evidence_json = ?, engine = ?, status = 'pending_confirm', updated_ts = ? WHERE task_id = ?`,
+      `UPDATE tasks SET card_json = ?, evidence_json = ?, engine = ?, status = ?, result_detail = ?, updated_ts = ? WHERE task_id = ?`,
       JSON.stringify(card),
       JSON.stringify(event.payload.evidence),
       engine,
+      notifyOnly ? "notified" : "pending_confirm",
+      notifyOnly ? "仅通知，未执行修复；等待恢复信号" : null,
       this.now(),
       task.task_id,
     );
@@ -735,6 +780,9 @@ export class CloudStore {
           break;
         case "fault":
           taskId = this.applyFault(event);
+          break;
+        case "recovery":
+          this.applyRecovery(event);
           break;
         case "diag_result":
           result = this.applyDiagnosis(event);

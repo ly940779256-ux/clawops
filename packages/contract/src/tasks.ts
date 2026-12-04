@@ -11,7 +11,9 @@ export type TaskStatus =
   | "pending_confirm"
   | "confirmed"
   | "executing"
+  | "notified"
   | "succeeded"
+  | "recovered"
   | "failed"
   | "cancelled";
 
@@ -19,13 +21,15 @@ export type RepairAction =
   | "reconnect_channel"
   | "rollback_config"
   | "disable_skill"
-  | "kill_subagent";
+  | "kill_subagent"
+  | "notify_only";
 
 export const ACTION_LABEL: Record<RepairAction, string> = {
   reconnect_channel: "重新授权并重连渠道",
   rollback_config: "回滚到最近可用配置并重启",
   disable_skill: "禁用异常技能",
   kill_subagent: "终止卡死的后台任务",
+  notify_only: "仅通知，不执行修复",
 };
 
 export const REPAIR_ACTIONS: readonly RepairAction[] = [
@@ -33,6 +37,7 @@ export const REPAIR_ACTIONS: readonly RepairAction[] = [
   "rollback_config",
   "disable_skill",
   "kill_subagent",
+  "notify_only",
 ];
 
 export const ACTION_FOR_KIND: Record<FaultKind, RepairAction> = {
@@ -41,10 +46,16 @@ export const ACTION_FOR_KIND: Record<FaultKind, RepairAction> = {
   gateway_down: "rollback_config",
   skill_loop: "disable_skill",
   subagent: "kill_subagent",
+  message_delivery: "notify_only",
+  automation: "notify_only",
+  resource: "notify_only",
+  upgrade: "notify_only",
+  dependency: "notify_only",
 };
 
 export const TERMINAL_TASK_STATUSES: readonly TaskStatus[] = [
   "succeeded",
+  "recovered",
   "failed",
   "cancelled",
 ];
@@ -55,6 +66,7 @@ export const ACTIVE_TASK_STATUSES: readonly TaskStatus[] = [
   "pending_confirm",
   "confirmed",
   "executing",
+  "notified",
 ];
 
 export interface VerificationCheck {
@@ -87,12 +99,14 @@ export interface RepairTask {
 export const TASK_TRANSITIONS: Readonly<
   Record<TaskStatus, readonly TaskStatus[]>
 > = {
-  detected: ["diagnosing"],
-  diagnosing: ["pending_confirm", "failed"],
+  detected: ["diagnosing", "recovered"],
+  diagnosing: ["pending_confirm", "notified", "recovered", "failed"],
   pending_confirm: ["confirmed", "cancelled"],
   confirmed: ["executing"],
   executing: ["succeeded", "failed"],
+  notified: ["recovered"],
   succeeded: [],
+  recovered: [],
   failed: [],
   cancelled: [],
 };

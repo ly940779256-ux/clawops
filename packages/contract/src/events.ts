@@ -10,7 +10,12 @@ export type FaultKind =
   | "config"
   | "gateway_down"
   | "skill_loop"
-  | "subagent";
+  | "subagent"
+  | "message_delivery"
+  | "automation"
+  | "resource"
+  | "upgrade"
+  | "dependency";
 
 export const FAULT_KINDS: readonly FaultKind[] = [
   "channel",
@@ -18,6 +23,11 @@ export const FAULT_KINDS: readonly FaultKind[] = [
   "gateway_down",
   "skill_loop",
   "subagent",
+  "message_delivery",
+  "automation",
+  "resource",
+  "upgrade",
+  "dependency",
 ];
 
 export const KIND_LABEL: Record<FaultKind, string> = {
@@ -26,6 +36,11 @@ export const KIND_LABEL: Record<FaultKind, string> = {
   gateway_down: "Gateway 进程失联",
   skill_loop: "技能崩溃循环",
   subagent: "子 agent 卡死",
+  message_delivery: "消息回复链路异常",
+  automation: "定时任务与队列异常",
+  resource: "资源与性能异常",
+  upgrade: "升级与版本兼容异常",
+  dependency: "关键依赖链路异常",
 };
 
 export interface FaultSignature {
@@ -149,6 +164,18 @@ export interface FaultEvent extends EventBase {
   payload: FaultPayload;
 }
 
+export interface RecoveryPayload {
+  fingerprint: string;
+  detail: string;
+  attributes: Record<string, string | number>;
+}
+
+export interface RecoveryEvent extends EventBase {
+  type: "recovery";
+  severity: "info";
+  payload: RecoveryPayload;
+}
+
 export interface DiagResultEvent extends EventBase {
   type: "diag_result";
   payload: DiagResultPayload;
@@ -172,6 +199,7 @@ export interface UsageEvent extends EventBase {
 export type UplinkEvent =
   | HeartbeatEvent
   | FaultEvent
+  | RecoveryEvent
   | DiagResultEvent
   | RepairResultEvent
   | GuardianEvent
@@ -182,6 +210,7 @@ export type EventType = UplinkEvent["type"];
 export const EVENT_TYPES: readonly EventType[] = [
   "heartbeat",
   "fault",
+  "recovery",
   "diag_result",
   "repair_result",
   "guardian",

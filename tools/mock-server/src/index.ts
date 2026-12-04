@@ -57,7 +57,8 @@ type AuditKind =
   | "ai_usage"
   | "case"
   | "rule"
-  | "guardian";
+  | "guardian"
+  | "recovered";
 
 interface SidecarSnapshot {
   pid: number;
@@ -497,7 +498,9 @@ function applyDiagnosis(
   task.card = card;
   task.evidence = event.payload.evidence;
   task.engine = engine;
-  task.status = "pending_confirm";
+  task.status = card.action === "notify_only" ? "notified" : "pending_confirm";
+  task.result_detail =
+    card.action === "notify_only" ? "仅通知，未执行修复；等待恢复信号" : undefined;
   task.updated_ts = nowSec();
   addAudit(
     task.instance_id,
@@ -601,8 +604,46 @@ function applyGuardian(event: Extract<UplinkEvent, { type: "guardian" }>): void 
   }
 }
 
+function applyRecovery(
+  event: Extract<UplinkEvent, { type: "recovery" }>,
+): void {
+  let changed = false;
+  for (const task of tasks) {
+    if (
+      task.instance_id !== event.instance_id ||
+      task.signature.fingerprint !== event.payload.fingerprint ||
+      (task.status !== "diagnosing" && task.status !== "notified")
+    ) {
+      continue;
+    }
+    task.status = "recovered";
+    task.result_detail = event.payload.detail;
+    task.updated_ts = nowSec();
+    changed = true;
+    addAudit(
+      task.instance_id,
+      task.task_id,
+      "recovered",
+      `异常已恢复：${event.payload.detail}`,
+      event.payload,
+    );
+  }
+  if (!changed) return;
+  const instance = ensureInstance(event.instance_id);
+  instance.status = statusForInstance(
+    instance,
+    instance.sidecar?.gateway_ok === true,
+  );
+}
+
 function stageForFault(kind: FaultKind): "warn" | "critical" {
-  return kind === "channel" || kind === "skill_loop" ? "warn" : "critical";
+  return kind === "channel" ||
+    kind === "skill_loop" ||
+    kind === "message_delivery" ||
+    kind === "automation" ||
+    kind === "dependency"
+    ? "warn"
+    : "critical";
 }
 
 function severityRank(status: InstanceRecord["status"]): number {
@@ -671,6 +712,10 @@ function ingestEvent(event: UplinkEvent): TaskRecord | null {
   }
   if (event.type === "repair_result") {
     applyRepairResult(event);
+    return null;
+  }
+  if (event.type === "recovery") {
+    applyRecovery(event);
     return null;
   }
   if (event.type === "usage") {
@@ -1134,7 +1179,9 @@ function isTaskStatus(value: string): value is TaskStatus {
     "pending_confirm",
     "confirmed",
     "executing",
+    "notified",
     "succeeded",
+    "recovered",
     "failed",
     "cancelled",
   ].includes(value);

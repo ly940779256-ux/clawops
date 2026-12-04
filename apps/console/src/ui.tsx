@@ -280,6 +280,8 @@ export function StatusBadge({ status }: { status: string }) {
     pending_confirm: "border-amber-500/40 bg-amber-500/10 text-amber-300",
     diagnosing: "border-sky-500/40 bg-sky-500/10 text-sky-300",
     executing: "border-sky-500/40 bg-sky-500/10 text-sky-300",
+    notified: "border-amber-500/40 bg-amber-500/10 text-amber-300",
+    recovered: "border-emerald-500/40 bg-emerald-500/10 text-emerald-300",
     confirmed: "border-sky-500/40 bg-sky-500/10 text-sky-300",
     detected: "border-slate-500/40 bg-slate-500/10 text-slate-300",
     critical: "border-red-500/40 bg-red-500/10 text-red-300",

@@ -73,10 +73,58 @@ export const TEMPLATE_CARDS: Record<FaultKind, (subject: string) => DiagnosisCar
       action: "kill_subagent",
       action_params: { subagent_id: subject },
     }),
+    message_delivery: () => ({
+      title: "消息回复链路异常",
+      reason: "消息在接收、生成或投递阶段停滞",
+      impact: "用户可能收不到回复，或无法确认回复是否送达",
+      suggestion: "查看消息停留阶段；确认恢复前不要补发",
+      risk: "medium",
+      action: "notify_only",
+      action_params: {},
+    }),
+    automation: () => ({
+      title: "定时任务或队列异常",
+      reason: "任务未按计划执行、结果未交付或队列持续阻塞",
+      impact: "提醒和自动化结果可能延迟或缺失",
+      suggestion: "先核对执行历史与投递状态，不要直接补跑",
+      risk: "medium",
+      action: "notify_only",
+      action_params: {},
+    }),
+    resource: () => ({
+      title: "实例资源或性能异常",
+      reason: "磁盘、WAL、内存、事件循环或进程稳定性持续异常",
+      impact: "实例可能卡顿、崩溃或无法启动",
+      suggestion: "查看持续窗口和资源证据，再决定是否清理或重启",
+      risk: "high",
+      action: "notify_only",
+      action_params: {},
+    }),
+    upgrade: () => ({
+      title: "升级或版本兼容异常",
+      reason: "更新预检、版本切换、Schema 或插件兼容检查异常",
+      impact: "实例可能无法启动，或核心正常但插件不可用",
+      suggestion: "按更新记录和恢复点处置，不要直接回滚数据库",
+      risk: "high",
+      action: "notify_only",
+      action_params: {},
+    }),
+    dependency: () => ({
+      title: "关键依赖链路异常",
+      reason: "Provider、插件、Worker 或网络分段持续失败",
+      impact: "模型调用、消息投递或任务执行可能失败",
+      suggestion: "按首个失败阶段定位，不要盲目修改凭据或重启",
+      risk: "medium",
+      action: "notify_only",
+      action_params: {},
+    }),
   };
 
 export function templateCard(signature: FaultSignature): DiagnosisCard {
-  return TEMPLATE_CARDS[signature.kind](signature.subject);
+  const card = TEMPLATE_CARDS[signature.kind](signature.subject);
+  return card.action === "notify_only"
+    ? { ...card, reason: signature.detail }
+    : card;
 }
 
 export interface DemoScenarioDefinition {

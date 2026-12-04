@@ -32,7 +32,9 @@ const TASK_STATUSES: readonly TaskStatus[] = [
   "pending_confirm",
   "confirmed",
   "executing",
+  "notified",
   "succeeded",
+  "recovered",
   "failed",
   "cancelled",
 ];

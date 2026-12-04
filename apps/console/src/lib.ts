@@ -473,7 +473,9 @@ export const STATUS_LABEL: Record<TaskStatus, string> = {
   pending_confirm: "待确认",
   confirmed: "已确认",
   executing: "执行中",
+  notified: "告警中",
   succeeded: "已修复",
+  recovered: "已恢复",
   failed: "失败",
   cancelled: "已取消",
 };

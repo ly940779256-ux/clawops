@@ -23,10 +23,12 @@ import {
 } from "../ui";
 
 const FILTERS: { value: "" | TaskStatus; label: string }[] = [
+  { value: "notified", label: "告警中" },
   { value: "pending_confirm", label: "待确认" },
   { value: "", label: "全部" },
   { value: "executing", label: "执行中" },
   { value: "succeeded", label: "已修复" },
+  { value: "recovered", label: "已恢复" },
   { value: "failed", label: "失败" },
 ];
 

@@ -233,3 +233,100 @@ test("event sequence is deduplicated per boot", () => {
   const nextBoot = { ...heartbeat("i-5"), boot_id: "boot-2", seq: 1 } as UplinkEvent;
   assert.equal(store.ingestEvent(nextBoot).ok, true);
 });
+
+
+test("notification-only faults stay active until recovery and never create repairs or cases", () => {
+  const { store } = fixture();
+  const instanceId = "i-notify";
+  store.ingestEvent(heartbeat(instanceId));
+  const fingerprint = fingerprintFor("resource", "state-volume", "disk pressure");
+  const created = store.ingestEvent({
+    ...base(instanceId),
+    type: "fault",
+    severity: "critical",
+    signature: {
+      fingerprint,
+      kind: "resource",
+      subject: "state-volume",
+      detail: "disk free space is below the configured threshold",
+    },
+    payload: {
+      evidence: ["free=512MiB"],
+      occurrences: 2,
+      window_sec: 60,
+      attributes: { free_bytes: 512 * 1024 * 1024 },
+    },
+  } as UplinkEvent);
+  const taskId = (created.body as { task_id: string }).task_id;
+  assert.ok(taskId);
+  assert.equal((store.pendingCommand(instanceId).body as any).kind, "diagnose");
+
+  const diagnosed = store.ingestEvent({
+    ...base(instanceId),
+    type: "diag_result",
+    payload: {
+      task_id: taskId,
+      card: {
+        title: "磁盘空间不足",
+        reason: "剩余空间低于阈值",
+        impact: "Gateway 可能无法写入状态",
+        suggestion: "确认后清理或扩容",
+        risk: "high",
+        action: "notify_only",
+        action_params: {},
+      },
+      engine: "template",
+      evidence: {
+        sample_size: 0,
+        success_rate: null,
+        case_ids: [],
+        matched_rule_id: null,
+        confidence: "low",
+      },
+      elapsed_ms: 1,
+      model: null,
+    },
+  } as UplinkEvent);
+  assert.equal(diagnosed.ok, true);
+  assert.equal((store.taskDetail(taskId) as any).status, "notified");
+  assert.equal(store.pendingCommand(instanceId).body, null);
+  assert.equal(store.confirm(taskId).status, 409);
+  store.ingestEvent(heartbeat(instanceId));
+  assert.equal((store.listInstances()[0] as any).status, "critical");
+  assert.equal((store.stats() as any).cases_total, 0);
+
+  const duplicate = store.ingestEvent({
+    ...base(instanceId),
+    type: "fault",
+    severity: "critical",
+    signature: {
+      fingerprint,
+      kind: "resource",
+      subject: "state-volume",
+      detail: "disk free space is below the configured threshold",
+    },
+    payload: {
+      evidence: ["free=512MiB"],
+      occurrences: 2,
+      window_sec: 60,
+      attributes: {},
+    },
+  } as UplinkEvent);
+  assert.equal((duplicate.body as any).task_id, null);
+
+  const recovered = store.ingestEvent({
+    ...base(instanceId),
+    type: "recovery",
+    severity: "info",
+    payload: {
+      fingerprint,
+      detail: "disk free space is above the recovery threshold",
+      attributes: {},
+    },
+  } as UplinkEvent);
+  assert.equal(recovered.ok, true);
+  assert.equal((store.taskDetail(taskId) as any).status, "recovered");
+  store.ingestEvent(heartbeat(instanceId));
+  assert.equal((store.listInstances()[0] as any).status, "online");
+  assert.equal((store.stats() as any).cases_total, 0);
+});

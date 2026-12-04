@@ -37,7 +37,9 @@ export function TaskPanel({
           <dd className="mt-1 break-words text-slate-200">{card.suggestion}</dd>
         </div>
         <div className="min-w-0">
-          <dt className="text-xs text-slate-400">修复动作</dt>
+          <dt className="text-xs text-slate-400">
+            {card.action === "notify_only" ? "处置方式" : "修复动作"}
+          </dt>
           <dd className="mt-1 break-words font-medium text-accent">
             {ACTION_LABEL[card.action]}
           </dd>

@@ -143,6 +143,20 @@ export function validateUplinkPayload(event: UplinkEvent): string | null {
     return null;
   }
 
+  if (event.type === "recovery") {
+    if (!isNonEmptyString(payload.fingerprint)) return "recovery.fingerprint is required";
+    if (typeof payload.detail !== "string") return "recovery.detail must be a string";
+    if (!isRecord(payload.attributes)) return "recovery.attributes must be an object";
+    if (
+      Object.values(payload.attributes).some(
+        (value) => typeof value !== "string" && !isFiniteNumber(value),
+      )
+    ) {
+      return "recovery.attributes values must be strings or numbers";
+    }
+    return null;
+  }
+
   if (event.type === "diag_result") {
     if (!isNonEmptyString(payload.task_id)) return "diag_result.task_id is required";
     if (!isDiagnosisCard(payload.card)) return "diag_result.card is invalid";
