@@ -379,13 +379,28 @@ export function OnboardPage() {
                     {formatTime(instance.last_heartbeat_ts, locale)}
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => void rotate(instance.instance_id)}
-                  className={`min-h-11 rounded-lg border border-line px-3 text-xs text-slate-300 transition hover:bg-white/5 ${FOCUS}`}
-                >
-                  {t("重置接入令牌", "Reset access token")}
-                </button>
+                <div className="flex flex-wrap gap-2">
+                  {result &&
+                  result.instance.instance_id === instance.instance_id ? (
+                    <button
+                      type="button"
+                      onClick={download}
+                      disabled={!cloudUrl}
+                      className={`min-h-11 rounded-lg bg-accent px-3 text-xs font-semibold text-ink transition hover:brightness-110 disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-400 ${FOCUS}`}
+                    >
+                      {downloaded
+                        ? t("已下载，请双击运行", "Downloaded. Double-click to run.")
+                        : t("下载接入脚本", "Download script")}
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => void rotate(instance.instance_id)}
+                    className={`min-h-11 rounded-lg border border-line px-3 text-xs text-slate-300 transition hover:bg-white/5 ${FOCUS}`}
+                  >
+                    {t("重置接入令牌", "Reset access token")}
+                  </button>
+                </div>
               </div>
             </Card>
           ))}
