@@ -23,9 +23,10 @@
     <img alt="CI" src="https://github.com/ly940779256-ux/clawops/actions/workflows/ci.yml/badge.svg?branch=main&style=flat-square">
   </a>
   <img alt="MVP" src="https://img.shields.io/badge/status-MVP-FF7A45?style=flat-square">
+  <img alt="Release v0.2.0" src="https://img.shields.io/badge/release-v0.2.0-FF7A45?style=flat-square">
   <img alt="OpenClaw 2026.12.1" src="https://img.shields.io/badge/OpenClaw-2026.12.1-FF7A45?style=flat-square">
   <img alt="Node.js 22.19+" src="https://img.shields.io/badge/Node.js-%E2%89%A522.19-339933?style=flat-square&logo=nodedotjs&logoColor=white">
-  <img alt="73 tests passing" src="https://img.shields.io/badge/tests-73%2F73-2EA44F?style=flat-square">
+  <img alt="80 tests passing" src="https://img.shields.io/badge/tests-80%2F80-2EA44F?style=flat-square">
   <img alt="Contract v2" src="https://img.shields.io/badge/contract-v2-071421?style=flat-square">
   <img alt="Local-first" src="https://img.shields.io/badge/design-local--first-0B6E99?style=flat-square">
 </p>
@@ -39,7 +40,7 @@
   <a href="#documentation">Docs</a>
 </p>
 
-**Status: MVP.** ClawOps runs as a shared cloud: one control plane serves many users, while every OpenClaw stays on its own machine and connects out with an instance token; model keys, raw chats, and full configuration remain local.
+**Status: MVP.** ClawOps runs as a shared cloud: one control plane serves many users, while every OpenClaw stays on its own machine and connects out with an instance token; model keys, raw chats, and full configuration remain local. The first formal release is [v0.2.0](https://github.com/ly940779256-ux/clawops/releases/tag/v0.2.0); see the [CHANGELOG](CHANGELOG.md).
 
 ## Why ClawOps
 
@@ -199,7 +200,7 @@ Five additional monitors were validated against real breakage and recovery in th
 
 ```bash
 npm run typecheck   # six workspaces
-npm test            # 73 independent tests
+npm test            # 17 console + 63 backend tests
 npm run build       # production console build
 npm audit           # dependency audit
 ```
@@ -213,6 +214,7 @@ npm audit           # dependency audit
 - **Data stays local.** Model keys, raw chats, full configuration, and snapshots never leave the machine. Egress uses allowlisted fields and redaction.
 - **Repairs require confirmation.** Detection and diagnosis can run automatically; only user-approved cards can trigger side effects.
 - **Cases are not training data.** “Self-improvement” means retrieval, success-rate statistics, and rule distillation — not model weights.
+- **Case statistics are shared across accounts.** Fingerprints, recommended actions, outcomes, and success rates improve diagnosis for every account, but never include model keys, raw chats, configuration, or snapshots. Instance and task identifiers are stripped from payloads sent to other instances; case detail listings remain isolated per account.
 - **Access is authenticated; public hardening is not complete.** The console uses an HttpOnly session cookie, while each sidecar uses a hashed, per-instance Bearer token. Cross-user data and task confirmation enforce ownership.
 - **TLS, SSO, and rate limiting are not built in yet.** Add TLS and rate limiting at the reverse proxy layer before exposing the MVP publicly; static console hosting also needs SPA fallback.
 - **Test images contain a private key.** Keep `openclaw-test` private, rotate the model key after the event, and never publish the image or credentials.
@@ -222,6 +224,7 @@ npm audit           # dependency audit
 | Status | Scope |
 |---|---|
 | **Current shape** | MVP: a shared cloud control plane plus local sidecars, with instances and tasks isolated per user |
+| **Current release** | v0.2.0 (2026-12-05), the first formal release, with a pre-release security audit |
 | **Complete** | Account login, onboarding wizard, one-time tokens, per-user isolation, real repair loops, responsive console, tests, private images |
 | **Next hardening** | Signed installer and auto-update, TLS/SSO/rate limiting, continuous supervision and single-instance lock, static-hosting SPA fallback |
 | **Known boundaries** | A genuinely expired channel credential requires user reauthorization; some upgrade paths still need non-host-managed acceptance |
@@ -237,6 +240,9 @@ Never commit model keys, channel credentials, runtime state, personal absolute p
 | Document | Contents |
 |---|---|
 | [Project handbook](docs/ClawOps-项目主手册.md) | Product, contracts, architecture, detection, repair, and operations |
+| [Release audit record](docs/审计记录-2026-12-05.md) | Audit scope, findings, and fixes before v0.2.0 |
+| [Security policy](SECURITY.md) | Security model, reporting, and known boundaries |
+| [Changelog](CHANGELOG.md) | Version history and compatibility notes |
 | [Acceptance record](docs/验收记录-2026-12-04.md) | Four scenarios, extended monitors, task evidence, and limitations |
 | [Onboarding connector](tools/onboard/README.md) | Install the plugin, bind instance identity, and connect to the cloud |
 | [Real-fault drills](tools/e2e/README.md) | Reproducible OpenClaw fault scenarios |
