@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import {
@@ -12,7 +13,7 @@ import {
 import type { SidecarConfig } from "./config.ts";
 
 function fixture(t: test.TestContext): { config: SidecarConfig; dir: string } {
-  const dir = mkdtempSync(join(process.cwd(), "data", "guardian-test-"));
+  const dir = mkdtempSync(join(tmpdir(), "clawops-guardian-test-"));
   t.after(() => {
     rmSync(dir, { recursive: true, force: true });
   });

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import test, { type TestContext } from "node:test";
 import type { HeartbeatEvent, UplinkEvent } from "@clawops/contract";
@@ -7,8 +8,7 @@ import type { SidecarConfig } from "./config.ts";
 import { Uplink } from "./transport.ts";
 
 function temporaryStateDir(t: TestContext): string {
-  mkdirSync("data", { recursive: true });
-  const dir = mkdtempSync(resolve("data/test-outbox-"));
+  const dir = mkdtempSync(resolve(tmpdir(), "clawops-test-outbox-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   return dir;
 }

@@ -38,6 +38,11 @@ model keys, chats, configuration, and snapshots never leave the user's machine.
   the release version.
 - Console error copy no longer references the removed confirmation link.
 
+### Fixed
+
+- Sidecar test fixtures now use the OS temp directory, so a clean checkout (CI)
+  runs the full suite without a pre-created `data/` directory.
+
 ### Security
 
 - Request bodies on `/api/*` are capped at 256 KB.
