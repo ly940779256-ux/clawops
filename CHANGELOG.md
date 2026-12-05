@@ -16,8 +16,15 @@ versioning; pre-1.0 releases may change contracts between minor versions.
 ### Changed
 
 - `install.ps1` uses `CLAWOPS_INSTANCE_ID` and `CLAWOPS_INSTANCE_TOKEN` when the
-  one-click script provides them, and restarts the Gateway automatically.
+  one-click script provides them, and restarts the Gateway automatically even
+  when onboarding fails, so a stopped Gateway does not stay down.
   `CLAWOPS_NO_RESTART=1` opts out of the restart.
+
+### Fixed
+
+- Plugin installation now stops the Gateway first and retries up to three times,
+  because OpenClaw requires exclusive offline state ownership for
+  `plugins install`. The installer restarts the Gateway afterwards.
 
 ## [0.2.0] — 2026-12-05
 

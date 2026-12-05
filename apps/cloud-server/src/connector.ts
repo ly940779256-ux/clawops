@@ -83,21 +83,20 @@ $env:CLAWOPS_INSTANCE_TOKEN = $instanceToken
 try {
   & (Join-Path $root "tools\\onboard\\connect.ps1") -CloudUrl $cloud -InstanceId $instanceId
 } finally {
+  if ($env:CLAWOPS_NO_RESTART -ne "1") {
+    $openclaw = (Get-Command "openclaw.cmd" -ErrorAction SilentlyContinue).Source
+    if ($openclaw) {
+      Write-Host "[clawops] Restarting the OpenClaw Gateway ..."
+      & $openclaw gateway restart
+      if ($LASTEXITCODE -ne 0) {
+        Write-Warning "Automatic restart failed. Run: openclaw gateway restart"
+      }
+    } else {
+      Write-Warning "openclaw.cmd was not found on PATH. Run: openclaw gateway restart"
+    }
+  }
   Remove-Item Env:\\CLAWOPS_INSTANCE_TOKEN -ErrorAction SilentlyContinue
   Remove-Item -LiteralPath $archive -Force -ErrorAction SilentlyContinue
-}
-
-if ($env:CLAWOPS_NO_RESTART -ne "1") {
-  $openclaw = (Get-Command "openclaw.cmd" -ErrorAction SilentlyContinue).Source
-  if ($openclaw) {
-    Write-Host "[clawops] Restarting the OpenClaw Gateway ..."
-    & $openclaw gateway restart
-    if ($LASTEXITCODE -ne 0) {
-      Write-Warning "Automatic restart failed. Run: openclaw gateway restart"
-    }
-  } else {
-    Write-Warning "openclaw.cmd was not found on PATH. Run: openclaw gateway restart"
-  }
 }
 `;
 }

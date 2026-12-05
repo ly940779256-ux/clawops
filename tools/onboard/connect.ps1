@@ -54,9 +54,26 @@ if (-not $InstanceToken) {
 
 & $openclaw plugins inspect clawops-agent --json *> $null
 if ($LASTEXITCODE -ne 0) {
-  Write-Host "[clawops] Installing the companion plugin ..."
-  & $openclaw plugins install --link $pluginDir --force --accept-capabilities
-  if ($LASTEXITCODE -ne 0) { throw "Companion plugin installation failed" }
+  Write-Host "[clawops] Stopping the Gateway so the plugin installer gets offline state ownership ..."
+  & $openclaw gateway stop *> $null
+  if ($LASTEXITCODE -ne 0) {
+    Write-Host "[clawops] Gateway was not running or could not be stopped; continuing."
+  }
+  Start-Sleep -Seconds 3
+
+  $installed = $false
+  for ($attempt = 1; $attempt -le 3 -and -not $installed; $attempt++) {
+    Write-Host "[clawops] Installing the companion plugin (attempt $attempt) ..."
+    & $openclaw plugins install --link $pluginDir --force --accept-capabilities
+    if ($LASTEXITCODE -eq 0) {
+      $installed = $true
+    } else {
+      Write-Host "[clawops] Plugin install failed; waiting for the Gateway to release state ownership ..."
+      & $openclaw gateway stop *> $null
+      Start-Sleep -Seconds 3
+    }
+  }
+  if (-not $installed) { throw "Companion plugin installation failed" }
 }
 
 $pluginPatch = @{
