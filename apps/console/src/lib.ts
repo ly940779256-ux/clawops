@@ -1,7 +1,9 @@
 import {
+  ACTION_LABEL,
   CONFIDENCES,
   ENGINES,
   FAULT_KINDS,
+  KIND_LABEL,
   REPAIR_ACTIONS,
   RULE_STAGES,
   isDiagnosisCard,
@@ -422,11 +424,14 @@ export function normalizeInstanceEvent(
   };
 }
 
-export function formatTime(ts: number | null | undefined): string {
+export function formatTime(
+  ts: number | null | undefined,
+  locale: "zh" | "en" = "zh",
+): string {
   if (typeof ts !== "number" || !Number.isFinite(ts) || ts <= 0) return "—";
   const date = new Date(ts * 1000);
   if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleString("zh-CN", {
+  return date.toLocaleString(locale === "zh" ? "zh-CN" : "en-US", {
     hour12: false,
     month: "2-digit",
     day: "2-digit",
@@ -484,12 +489,64 @@ export const STATUS_LABEL: Record<TaskStatus, string> = {
   cancelled: "已取消",
 };
 
+export const STATUS_LABEL_EN: Record<TaskStatus, string> = {
+  detected: "Detected",
+  diagnosing: "Diagnosing",
+  pending_confirm: "Awaiting approval",
+  confirmed: "Confirmed",
+  executing: "Repairing",
+  notified: "Alerting",
+  succeeded: "Repaired",
+  recovered: "Recovered",
+  failed: "Failed",
+  cancelled: "Cancelled",
+};
+
 export const RULE_STAGE_LABEL: Record<RuleStage, string> = {
   draft: "草稿",
   shadow: "影子",
   active: "生效",
   retired: "退役",
 };
+
+export const RULE_STAGE_LABEL_EN: Record<RuleStage, string> = {
+  draft: "Draft",
+  shadow: "Shadow",
+  active: "Active",
+  retired: "Retired",
+};
+
+const KIND_LABEL_EN: Record<FaultKind, string> = {
+  channel: "Channel offline",
+  config: "Configuration error",
+  gateway_down: "Gateway offline",
+  skill_loop: "Skill crash loop",
+  subagent: "Stuck sub-agent",
+  message_delivery: "Message delivery failure",
+  automation: "Automation or queue failure",
+  resource: "Resource or performance issue",
+  upgrade: "Upgrade or compatibility issue",
+  dependency: "Dependency failure",
+};
+
+const ACTION_LABEL_EN: Record<RepairAction, string> = {
+  reconnect_channel: "Reconnect channel",
+  rollback_config: "Roll back config and restart",
+  disable_skill: "Disable skill",
+  kill_subagent: "Stop sub-agent",
+  notify_only: "Notify only",
+};
+
+export function kindLabel(kind: FaultKind, locale: "zh" | "en"): string {
+  return locale === "en" ? KIND_LABEL_EN[kind] : KIND_LABEL[kind];
+}
+
+export function actionLabel(
+  action: RepairAction,
+  locale: "zh" | "en",
+): string {
+  return locale === "en" ? ACTION_LABEL_EN[action] : ACTION_LABEL[action];
+}
 
 const AUDIT_KIND_LABEL: Record<string, string> = {
   detect: "检测",
@@ -505,8 +562,28 @@ const AUDIT_KIND_LABEL: Record<string, string> = {
   guardian: "守护",
 };
 
-export function auditKindLabel(kind: string): string {
-  return AUDIT_KIND_LABEL[kind] ?? kind;
+const AUDIT_KIND_LABEL_EN: Record<string, string> = {
+  detect: "Detection",
+  diagnose: "Diagnosis",
+  confirm: "Approval",
+  reject: "Rejected",
+  execute: "Execution",
+  result: "Result",
+  redrive: "Redelivery",
+  ai_usage: "AI usage",
+  case: "Case",
+  rule: "Rule",
+  guardian: "Guardian",
+};
+
+export function auditKindLabel(
+  kind: string,
+  locale: "zh" | "en" = "zh",
+): string {
+  return (
+    (locale === "en" ? AUDIT_KIND_LABEL_EN[kind] : AUDIT_KIND_LABEL[kind]) ??
+    kind
+  );
 }
 
 export type TaskNoticeTone = "info" | "success" | "danger" | "muted";
@@ -520,52 +597,81 @@ export interface TaskStatusMessage {
 export function taskStatusMessage(
   status: TaskStatus,
   verificationOk?: boolean,
+  locale: "zh" | "en" = "zh",
 ): TaskStatusMessage | null {
+  const tx = (zh: string, en: string) => (locale === "en" ? en : zh);
   switch (status) {
     case "detected":
     case "diagnosing":
       return {
         tone: "info",
-        title: "正在诊断",
-        body: "边车正在分析故障，页面会自动刷新诊断结果。",
+        title: tx("正在诊断", "Diagnosing"),
+        body: tx(
+          "边车正在分析故障，页面会自动刷新诊断结果。",
+          "The sidecar is analyzing the fault. This page refreshes automatically when diagnosis completes.",
+        ),
       };
     case "pending_confirm":
       return null;
     case "confirmed":
       return {
         tone: "info",
-        title: "已确认，等待边车执行",
-        body: "修复指令已下发，页面会自动刷新执行结果。",
+        title: tx("已确认，等待边车执行", "Approved; waiting for the sidecar"),
+        body: tx(
+          "修复指令已下发，页面会自动刷新执行结果。",
+          "The repair command has been delivered. This page refreshes automatically with the result.",
+        ),
       };
     case "executing":
       return {
         tone: "info",
-        title: "正在执行修复",
-        body: "边车正在你的机器上执行修复并自检，完成后会自动显示结果。",
+        title: tx("正在执行修复", "Repair in progress"),
+        body: tx(
+          "边车正在你的机器上执行修复并自检，完成后会自动显示结果。",
+          "The sidecar is repairing your machine and running self-checks. The result appears automatically.",
+        ),
       };
     case "succeeded":
       return verificationOk === false
         ? {
             tone: "danger",
-            title: "修复已执行，但自检未通过",
-            body: "请回到控制台任务详情查看自检项和审计链，确认是否仍需人工处理。",
+            title: tx(
+              "修复已执行，但自检未通过",
+              "Repair executed, but self-check failed",
+            ),
+            body: tx(
+              "请回到控制台任务详情查看自检项和审计链，确认是否仍需人工处理。",
+              "Review the self-check details and audit trail in the task view to decide whether manual action is still required.",
+            ),
           }
         : {
             tone: "success",
-            title: "修复完成并通过自检",
-            body: "故障已处理，边车会在下一次心跳中回报最终状态。",
+            title: tx(
+              "修复完成并通过自检",
+              "Repair completed and passed self-check",
+            ),
+            body: tx(
+              "故障已处理，边车会在下一次心跳中回报最终状态。",
+              "The fault has been handled. The sidecar reports the final state on its next heartbeat.",
+            ),
           };
     case "failed":
       return {
         tone: "danger",
-        title: "修复失败",
-        body: "本次修复没有成功完成。可以回到控制台任务详情查看审计链，稍后重新触发诊断。",
+        title: tx("修复失败", "Repair failed"),
+        body: tx(
+          "本次修复没有成功完成。可以回到控制台任务详情查看审计链，稍后重新触发诊断。",
+          "The repair did not complete successfully. Review the audit trail and trigger diagnosis again later.",
+        ),
       };
     case "cancelled":
       return {
         tone: "muted",
-        title: "任务已取消",
-        body: "本次任务不会在你的机器上执行任何修复操作。",
+        title: tx("任务已取消", "Task cancelled"),
+        body: tx(
+          "本次任务不会在你的机器上执行任何修复操作。",
+          "No repair action will be executed on your machine for this task.",
+        ),
       };
     default:
       return null;

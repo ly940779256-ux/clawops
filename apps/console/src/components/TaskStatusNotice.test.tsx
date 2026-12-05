@@ -2,10 +2,17 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { I18nProvider } from "../i18n.tsx";
 import { TaskStatusNotice } from "./TaskStatusNotice.tsx";
 
 function render(props: Parameters<typeof TaskStatusNotice>[0]): string {
-  return renderToStaticMarkup(createElement(TaskStatusNotice, props));
+  return renderToStaticMarkup(
+    createElement(
+      I18nProvider,
+      null,
+      createElement(TaskStatusNotice, props),
+    ),
+  );
 }
 
 test("TaskStatusNotice renders nothing while waiting for confirmation", () => {

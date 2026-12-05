@@ -1,13 +1,16 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { KIND_LABEL, type TaskStatus } from "@clawops/contract";
+import type { TaskStatus } from "@clawops/contract";
 import { api, usePolling } from "../api";
+import { useI18n } from "../i18n";
 import { useTaskAction } from "../useTaskAction";
 import {
   auditKindLabel,
   formatPercent,
   formatTime,
+  kindLabel,
   STATUS_LABEL,
+  STATUS_LABEL_EN,
 } from "../lib";
 import { CaseList, TaskPanel } from "../components/TaskPanel";
 import { TaskStatusNotice } from "../components/TaskStatusNotice";
@@ -22,17 +25,18 @@ import {
   TextLink,
 } from "../ui";
 
-const FILTERS: { value: "" | TaskStatus; label: string }[] = [
-  { value: "notified", label: "告警中" },
-  { value: "pending_confirm", label: "待确认" },
-  { value: "", label: "全部" },
-  { value: "executing", label: "执行中" },
-  { value: "succeeded", label: "已修复" },
-  { value: "recovered", label: "已恢复" },
-  { value: "failed", label: "失败" },
+const FILTERS: { value: "" | TaskStatus; zh: string; en: string }[] = [
+  { value: "notified", zh: "告警中", en: "Alerting" },
+  { value: "pending_confirm", zh: "待确认", en: "Awaiting approval" },
+  { value: "", zh: "全部", en: "All" },
+  { value: "executing", zh: "执行中", en: "Repairing" },
+  { value: "succeeded", zh: "已修复", en: "Repaired" },
+  { value: "recovered", zh: "已恢复", en: "Recovered" },
+  { value: "failed", zh: "失败", en: "Failed" },
 ];
 
 export function TasksPage() {
+  const { locale, t } = useI18n();
   const [filter, setFilter] = useState<"" | TaskStatus>("pending_confirm");
   const { data, error, refresh } = usePolling(
     () => api.tasks(filter || undefined),
@@ -41,11 +45,21 @@ export function TasksPage() {
 
   return (
     <div>
-      <PageHeader title="任务中心" description="诊断、确认与修复任务" />
-      <div role="group" aria-label="任务筛选" className="mb-4 flex flex-wrap gap-2">
+      <PageHeader
+        title={t("任务中心", "Tasks")}
+        description={t(
+          "诊断、确认与修复任务",
+          "Diagnosis, approval, and repair tasks",
+        )}
+      />
+      <div
+        role="group"
+        aria-label={t("任务筛选", "Task filters")}
+        className="mb-4 flex flex-wrap gap-2"
+      >
         {FILTERS.map((item) => (
           <button
-            key={item.label}
+            key={item.value || "all"}
             type="button"
             aria-pressed={filter === item.value}
             onClick={() => setFilter(item.value)}
@@ -55,7 +69,7 @@ export function TasksPage() {
                 : "border-line text-slate-300 hover:bg-white/5"
             }`}
           >
-            {item.label}
+            {locale === "en" ? item.en : item.zh}
           </button>
         ))}
       </div>
@@ -70,14 +84,17 @@ export function TasksPage() {
                 onClick={() => setFilter("")}
                 className="min-h-11 rounded-lg border border-line px-4 text-sm text-slate-200 hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
               >
-                查看全部任务
+                {t("查看全部任务", "View all tasks")}
               </button>
             ) : undefined
           }
         >
           {filter
-            ? "当前筛选下没有任务。"
-            : "还没有任务。故障触发后会自动生成诊断任务。"}
+            ? t("当前筛选下没有任务。", "No tasks match this filter.")
+            : t(
+                "还没有任务。故障触发后会自动生成诊断任务。",
+                "No tasks yet. A diagnosis task is created automatically when a fault occurs.",
+              )}
         </Empty>
       ) : null}
       <div className="grid gap-3 lg:grid-cols-2">
@@ -90,12 +107,15 @@ export function TasksPage() {
             <Card className="h-full transition group-hover:border-accent/60">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <span className="min-w-0 break-all font-mono text-xs text-slate-400">
-                  {KIND_LABEL[task.signature.kind]} · {task.task_id}
+                  {kindLabel(task.signature.kind, locale)} · {task.task_id}
                 </span>
                 <StatusBadge status={task.status} />
               </div>
               <div className="mt-2 break-words text-base font-semibold text-white">
-                {task.card?.title ?? STATUS_LABEL[task.status]}
+                {task.card?.title ??
+                  (locale === "en"
+                    ? STATUS_LABEL_EN[task.status]
+                    : STATUS_LABEL[task.status])}
               </div>
               <div className="mt-1 break-words text-sm text-slate-400">
                 {task.card?.reason ?? task.signature.detail}
@@ -114,7 +134,8 @@ export function TasksPage() {
                   {task.instance_id}
                 </span>
                 <span className="tabular-nums">
-                  更新于 {formatTime(task.updated_ts)}
+                  {t("更新于", "Updated")}{" "}
+                  {formatTime(task.updated_ts, locale)}
                 </span>
               </div>
             </Card>
@@ -126,6 +147,7 @@ export function TasksPage() {
 }
 
 export function TaskDetailPage() {
+  const { locale, t } = useI18n();
   const { id = "" } = useParams();
   const { data, error, refresh, mutate } = usePolling(() => api.task(id), {
     intervalMs: 3000,
@@ -141,13 +163,13 @@ export function TaskDetailPage() {
   return (
     <div>
       <PageHeader
-        title="任务详情"
+        title={t("任务详情", "Task details")}
         description={
           <span className="break-all font-mono text-xs text-slate-400">{id}</span>
         }
         action={
           <TextLink to="/tasks" muted>
-            ← 返回任务中心
+            {t("← 返回任务中心", "← Back to tasks")}
           </TextLink>
         }
       />
@@ -159,8 +181,8 @@ export function TaskDetailPage() {
             <div className="flex flex-wrap items-center gap-3">
               <StatusBadge status={data.status} />
               <span className="text-xs tabular-nums text-slate-400">
-                创建 {formatTime(data.created_ts)} · 更新{" "}
-                {formatTime(data.updated_ts)}
+                {t("创建", "Created")} {formatTime(data.created_ts, locale)} ·{" "}
+                {t("更新", "Updated")} {formatTime(data.updated_ts, locale)}
               </span>
             </div>
             {data.card ? (
@@ -172,7 +194,10 @@ export function TaskDetailPage() {
             ) : (
               <Card>
                 <p className="text-sm text-slate-400">
-                  该任务还没有诊断卡片。
+                  {t(
+                    "该任务还没有诊断卡片。",
+                    "This task does not have a diagnosis card yet.",
+                  )}
                 </p>
               </Card>
             )}
@@ -181,7 +206,7 @@ export function TaskDetailPage() {
               <ErrorNotice
                 message={action.error}
                 onRetry={refresh}
-                retryLabel="刷新状态"
+                retryLabel={t("刷新状态", "Refresh")}
                 onDismiss={action.clearError}
               />
             ) : null}
@@ -206,8 +231,11 @@ export function TaskDetailPage() {
                     className="min-h-12 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-ink transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 focus-visible:ring-offset-2 focus-visible:ring-offset-ink disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-400"
                   >
                     {action.pending === "confirm"
-                      ? "正在确认…"
-                      : "确认修复（在你的机器上执行）"}
+                      ? t("正在确认…", "Approving…")
+                      : t(
+                          "确认修复（在你的机器上执行）",
+                          "Approve repair (runs on your machine)",
+                        )}
                   </button>
                   <button
                     type="button"
@@ -215,19 +243,28 @@ export function TaskDetailPage() {
                     onClick={() => void action.act("reject")}
                     className="min-h-12 rounded-lg border border-line px-4 py-2 text-sm font-medium text-slate-200 transition hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 focus-visible:ring-offset-2 focus-visible:ring-offset-ink disabled:cursor-not-allowed disabled:border-slate-700 disabled:text-slate-500"
                   >
-                    {action.pending === "reject" ? "正在取消…" : "暂不处理"}
+                    {action.pending === "reject"
+                      ? t("正在取消…", "Cancelling…")
+                      : t("暂不处理", "Not now")}
                   </button>
                 </div>
                 <p className="mt-2 text-xs text-slate-400">
-                  确认后只会在该实例所在机器上执行修复，不影响其他实例。
+                  {t(
+                    "确认后只会在该实例所在机器上执行修复，不影响其他实例。",
+                    "After approval, the repair runs only on this instance's machine and does not affect other instances.",
+                  )}
                 </p>
               </Card>
             ) : null}
 
             <Card>
-              <h3 className="mb-3 text-sm font-semibold text-slate-300">审计链</h3>
+              <h3 className="mb-3 text-sm font-semibold text-slate-300">
+                {t("审计链", "Audit trail")}
+              </h3>
               {data.audits.length === 0 ? (
-                <p className="text-sm text-slate-400">暂无审计记录。</p>
+                <p className="text-sm text-slate-400">
+                  {t("暂无审计记录。", "No audit records yet.")}
+                </p>
               ) : (
                 <div className="space-y-3">
                   {data.audits.map((entry) => (
@@ -236,8 +273,12 @@ export function TaskDetailPage() {
                       className="min-w-0 border-l-2 border-line pl-3"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
-                        <span className="font-mono">{auditKindLabel(entry.kind)}</span>
-                        <span className="tabular-nums">{formatTime(entry.ts)}</span>
+                        <span className="font-mono">
+                          {auditKindLabel(entry.kind, locale)}
+                        </span>
+                        <span className="tabular-nums">
+                          {formatTime(entry.ts, locale)}
+                        </span>
                       </div>
                       <div className="mt-1 break-words text-sm text-slate-200">
                         {entry.summary}
@@ -251,18 +292,29 @@ export function TaskDetailPage() {
 
           <div className="min-w-0 space-y-4">
             <Card>
-              <div className="text-xs text-slate-400">同类病例</div>
+              <div className="text-xs text-slate-400">
+                {t("同类病例", "Similar cases")}
+              </div>
               <div className="mt-2 text-2xl font-bold tabular-nums text-white">
                 {data.coach.sample_size}
               </div>
               <div className="mt-1 text-xs text-slate-400">
                 {data.coach.sample_size === 0
-                  ? "暂无历史病例，使用模板诊断"
-                  : `成功率 ${formatPercent(data.coach.success_rate)}`}
+                  ? t(
+                      "暂无历史病例，使用模板诊断",
+                      "No historical cases; using template diagnosis",
+                    )
+                  : t(
+                      "成功率 {rate}",
+                      "{rate} success rate",
+                      { rate: formatPercent(data.coach.success_rate) },
+                    )}
               </div>
             </Card>
             <Card>
-              <h3 className="mb-2 text-sm font-semibold text-slate-300">本次病例</h3>
+              <h3 className="mb-2 text-sm font-semibold text-slate-300">
+                {t("本次病例", "Cases for this task")}
+              </h3>
               <CaseList cases={data.cases} />
             </Card>
           </div>

@@ -1,4 +1,5 @@
 import type { RepairVerification, TaskStatus } from "@clawops/contract";
+import { useI18n } from "../i18n";
 import { taskStatusMessage, type TaskNoticeTone } from "../lib";
 
 const TONE: Record<TaskNoticeTone, string> = {
@@ -19,7 +20,8 @@ export function TaskStatusNotice({
   verification?: RepairVerification;
   showChecks?: boolean;
 }) {
-  const message = taskStatusMessage(status, verification?.ok);
+  const { locale, t } = useI18n();
+  const message = taskStatusMessage(status, verification?.ok, locale);
   if (!message) return null;
 
   return (
@@ -47,12 +49,14 @@ export function TaskStatusNotice({
           {verification.checks.map((check, index) => (
             <li key={`${check.name}-${index}`} className="break-words">
               <span className={check.ok ? "text-emerald-300" : "text-red-300"}>
-                {check.ok ? "通过" : "未通过"}
+                {check.ok ? t("通过", "Passed") : t("未通过", "Failed")}
               </span>
               <span className="opacity-80">
                 {" "}
                 · {check.name}
-                {check.detail ? `：${check.detail}` : ""}
+                {check.detail
+                  ? `${t("：", ": ")}${check.detail}`
+                  : ""}
               </span>
             </li>
           ))}

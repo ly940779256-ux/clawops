@@ -1,4 +1,5 @@
 import { api, usePolling } from "../api";
+import { useI18n } from "../i18n";
 import {
   auditKindLabel,
   countOnlineInstances,
@@ -15,6 +16,7 @@ import {
 } from "../ui";
 
 export function OverviewPage() {
+  const { locale, t } = useI18n();
   const { data, error, refresh } = usePolling(async () => {
     const [instances, stats, audits] = await Promise.all([
       api.instances(),
@@ -26,7 +28,13 @@ export function OverviewPage() {
 
   return (
     <div>
-      <PageHeader title="总览" description="实例状态、边车健康与最近的运维动作" />
+      <PageHeader
+        title={t("总览", "Overview")}
+        description={t(
+          "实例状态、边车健康与最近的运维动作",
+          "Instance status, sidecar health, and recent operations",
+        )}
+      />
       {error ? <ErrorNotice message={error} onRetry={refresh} /> : null}
       {!data && !error ? <LoadingNotice /> : null}
 
@@ -34,7 +42,9 @@ export function OverviewPage() {
         <>
           <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
             <Card>
-              <div className="text-xs text-slate-400">活跃实例</div>
+              <div className="text-xs text-slate-400">
+                {t("活跃实例", "Active instances")}
+              </div>
               <div className="mt-2 text-3xl font-bold tabular-nums text-white">
                 {countOnlineInstances(data.instances)}
                 <span className="ml-1 text-base font-normal text-slate-400">
@@ -43,19 +53,25 @@ export function OverviewPage() {
               </div>
             </Card>
             <Card>
-              <div className="text-xs text-slate-400">病例总数</div>
+              <div className="text-xs text-slate-400">
+                {t("病例总数", "Total cases")}
+              </div>
               <div className="mt-2 text-3xl font-bold tabular-nums text-white">
                 {data.stats.cases_total}
               </div>
             </Card>
             <Card>
-              <div className="text-xs text-slate-400">历史成功率</div>
+              <div className="text-xs text-slate-400">
+                {t("历史成功率", "Historical success rate")}
+              </div>
               <div className="mt-2 text-3xl font-bold tabular-nums text-emerald-300">
                 {formatPercent(data.stats.success_rate)}
               </div>
             </Card>
             <Card>
-              <div className="text-xs text-slate-400">生效规则</div>
+              <div className="text-xs text-slate-400">
+                {t("生效规则", "Active rules")}
+              </div>
               <div className="mt-2 text-3xl font-bold tabular-nums text-accent">
                 {data.stats.rules.active}
               </div>
@@ -65,16 +81,21 @@ export function OverviewPage() {
           <div className="mt-5 grid gap-4 xl:grid-cols-5">
             <section className="min-w-0 xl:col-span-3">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold text-slate-300">实例</h2>
+                <h2 className="text-sm font-semibold text-slate-300">
+                  {t("实例", "Instances")}
+                </h2>
                 <TextLink to="/instances" muted>
-                  管理实例
+                  {t("管理实例", "Manage instances")}
                 </TextLink>
               </div>
               <div className="space-y-3">
                 {data.instances.length === 0 ? (
                   <Card>
                     <p className="text-sm text-slate-400">
-                      还没有实例接入。启动客户端插件后会自动出现。
+                      {t(
+                        "还没有实例接入。启动客户端插件后会自动出现。",
+                        "No instances connected yet. They appear automatically after the client plugin starts.",
+                      )}
                     </p>
                   </Card>
                 ) : null}
@@ -88,36 +109,40 @@ export function OverviewPage() {
                         <StatusBadge status={instance.status} />
                       </div>
                       <span className="text-xs tabular-nums text-slate-400">
-                        心跳 {formatTime(instance.last_heartbeat_ts)}
+                        {t("心跳", "Heartbeat")}{" "}
+                        {formatTime(instance.last_heartbeat_ts, locale)}
                       </span>
                     </div>
                     <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-400">
                       <span className="break-words">
-                        渠道：
+                        {t("渠道：", "Channels: ")}
                         {instance.channels.length
                           ? instance.channels
                               .map(
                                 (channel) =>
-                                  `${channel.name}${channel.ok ? "正常" : "异常"}`,
+                                  `${channel.name} ${channel.ok ? t("正常", "OK") : t("异常", "Error")}`,
                               )
-                              .join("、")
-                          : "未上报"}
+                              .join(t("、", ", "))
+                          : t("未上报", "Not reported")}
                       </span>
                       <span>
-                        边车：
+                        {t("边车：", "Sidecar: ")}
                         {instance.sidecar
                           ? `v${instance.sidecar.version}`
-                          : "未上报"}
+                          : t("未上报", "Not reported")}
                       </span>
                       <span>
-                        Gateway：
+                        {t("Gateway：", "Gateway: ")}
                         {instance.sidecar
                           ? instance.sidecar.gateway_ok
-                            ? "健康"
-                            : "异常"
-                          : "未上报"}
+                            ? t("健康", "Healthy")
+                            : t("异常", "Error")
+                          : t("未上报", "Not reported")}
                       </span>
-                      <span>待处理任务：{instance.pending_tasks}</span>
+                      <span>
+                        {t("待处理任务：", "Pending tasks: ")}
+                        {instance.pending_tasks}
+                      </span>
                     </div>
                   </Card>
                 ))}
@@ -126,14 +151,18 @@ export function OverviewPage() {
 
             <section className="min-w-0 xl:col-span-2">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold text-slate-300">最近动作</h2>
+                <h2 className="text-sm font-semibold text-slate-300">
+                  {t("最近动作", "Recent activity")}
+                </h2>
                 <TextLink to="/audit" muted>
-                  查看全部
+                  {t("查看全部", "View all")}
                 </TextLink>
               </div>
               <Card className="space-y-3">
                 {data.audits.length === 0 ? (
-                  <p className="text-sm text-slate-400">暂无审计记录。</p>
+                  <p className="text-sm text-slate-400">
+                    {t("暂无审计记录。", "No audit records yet.")}
+                  </p>
                 ) : null}
                 {data.audits.map((entry) => (
                   <div
@@ -142,10 +171,10 @@ export function OverviewPage() {
                   >
                     <div className="flex items-center justify-between gap-2 text-xs text-slate-400">
                       <span className="min-w-0 break-all">
-                        {auditKindLabel(entry.kind)}
+                        {auditKindLabel(entry.kind, locale)}
                       </span>
                       <span className="shrink-0 tabular-nums">
-                        {formatTime(entry.ts)}
+                        {formatTime(entry.ts, locale)}
                       </span>
                     </div>
                     <div className="mt-1 break-words text-sm text-slate-200">

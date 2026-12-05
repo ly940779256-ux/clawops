@@ -3,15 +3,16 @@ import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import type { DiagnosisRisk } from "@clawops/contract";
 import { api, usePolling } from "./api";
 import { useAuth } from "./auth";
-import { STATUS_LABEL, formatPercent } from "./lib";
+import { LanguageToggle, useI18n } from "./i18n";
+import { STATUS_LABEL, STATUS_LABEL_EN, formatPercent } from "./lib";
 
 const NAV = [
-  { to: "/", label: "总览", end: true },
-  { to: "/tasks", label: "任务" },
-  { to: "/audit", label: "审计" },
-  { to: "/cases", label: "病例" },
-  { to: "/instances", label: "实例" },
-  { to: "/onboard", label: "接入" },
+  { to: "/", zh: "总览", en: "Overview", end: true },
+  { to: "/tasks", zh: "任务", en: "Tasks" },
+  { to: "/audit", zh: "审计", en: "Audit" },
+  { to: "/cases", zh: "病例", en: "Cases" },
+  { to: "/instances", zh: "实例", en: "Instances" },
+  { to: "/onboard", zh: "接入", en: "Onboard" },
 ];
 
 const FOCUS_RING =
@@ -19,6 +20,7 @@ const FOCUS_RING =
 
 export function Layout() {
   const { user, logout } = useAuth();
+  const { locale, t } = useI18n();
   const navigate = useNavigate();
   const { data: health, error: healthError } = usePolling(() => api.stats(), {
     intervalMs: 30000,
@@ -30,9 +32,9 @@ export function Layout() {
     connecting: "border-line bg-white/5 text-slate-400",
   }[healthState];
   const healthLabel = {
-    online: "云端在线",
-    offline: "云端离线",
-    connecting: "连接中…",
+    online: t("云端在线", "Cloud online"),
+    offline: t("云端离线", "Cloud offline"),
+    connecting: t("连接中…", "Connecting…"),
   }[healthState];
 
   return (
@@ -41,16 +43,18 @@ export function Layout() {
         href="#main"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-panel focus:px-4 focus:py-3 focus:text-sm focus:text-white"
       >
-        跳到主要内容
+        {t("跳到主要内容", "Skip to main content")}
       </a>
 
       <div className="mx-auto flex min-h-dvh max-w-[1500px]">
         <aside className="hidden w-48 shrink-0 border-r border-line/70 bg-panel/70 px-4 py-6 md:block">
           <div className="mb-8 px-2">
             <div className="text-xl font-bold tracking-wide text-white">ClawOps</div>
-            <div className="mt-1 text-xs text-slate-400">云端运维控制台</div>
+            <div className="mt-1 text-xs text-slate-400">
+              {t("云端运维控制台", "Cloud operations console")}
+            </div>
           </div>
-          <nav aria-label="主导航" className="space-y-1">
+          <nav aria-label={t("主导航", "Main navigation")} className="space-y-1">
             {NAV.map((item) => (
               <NavLink
                 key={item.to}
@@ -64,7 +68,7 @@ export function Layout() {
                   }`
                 }
               >
-                {item.label}
+                {locale === "en" ? item.en : item.zh}
               </NavLink>
             ))}
           </nav>
@@ -75,13 +79,17 @@ export function Layout() {
             <div className="min-w-0">
               <div className="text-lg font-semibold text-white md:text-xl">ClawOps</div>
               <div className="mt-0.5 text-xs leading-5 text-slate-400">
-                本地部署 · 边车守护 · 病例自进化
+                {t(
+                  "本地部署 · 边车守护 · 病例自进化",
+                  "Local-first · Guardian sidecar · Case learning",
+                )}
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-2">
               <span className="hidden max-w-32 truncate text-xs text-slate-300 sm:inline">
                 {user?.username}
               </span>
+              <LanguageToggle />
               <button
                 type="button"
                 onClick={() => {
@@ -91,12 +99,12 @@ export function Layout() {
                 }}
                 className={`min-h-9 rounded-lg border border-line px-3 text-xs text-slate-300 transition hover:bg-white/5 ${FOCUS_RING}`}
               >
-                退出
+                {t("退出", "Sign out")}
               </button>
               <div
                 role="status"
                 aria-live="polite"
-                title="云端 API 连通状态"
+                title={t("云端 API 连通状态", "Cloud API connectivity")}
                 className={`shrink-0 rounded-full border px-3 py-1 text-xs ${healthStyles}`}
               >
                 {healthLabel}
@@ -111,7 +119,7 @@ export function Layout() {
       </div>
 
       <nav
-        aria-label="主导航"
+        aria-label={t("主导航", "Main navigation")}
         className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-panel/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
       >
         <div className="grid grid-cols-6">
@@ -136,7 +144,7 @@ export function Layout() {
                       isActive ? "bg-accent" : "bg-transparent"
                     }`}
                   />
-                  <span>{item.label}</span>
+                  <span>{locale === "en" ? item.en : item.zh}</span>
                 </>
               )}
             </NavLink>
@@ -227,14 +235,15 @@ export function Empty({
   );
 }
 
-export function LoadingNotice({ label = "加载中…" }: { label?: string }) {
+export function LoadingNotice({ label }: { label?: string }) {
+  const { t } = useI18n();
   return (
     <div role="status" className="flex items-center gap-2 text-sm text-slate-400">
       <span
         aria-hidden="true"
         className="h-2 w-2 animate-pulse rounded-full bg-accent motion-reduce:animate-none"
       />
-      {label}
+      {label ?? t("加载中…", "Loading…")}
     </div>
   );
 }
@@ -242,7 +251,7 @@ export function LoadingNotice({ label = "加载中…" }: { label?: string }) {
 export function ErrorNotice({
   message,
   onRetry,
-  retryLabel = "重试",
+  retryLabel,
   onDismiss,
 }: {
   message: string;
@@ -250,12 +259,16 @@ export function ErrorNotice({
   retryLabel?: string;
   onDismiss?: () => void;
 }) {
+  const { t } = useI18n();
   return (
     <div
       role="alert"
       className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-200"
     >
-      <span className="min-w-0 break-words">请求失败：{message}</span>
+      <span className="min-w-0 break-words">
+        {t("请求失败：", "Request failed: ")}
+        {message}
+      </span>
       {onRetry || onDismiss ? (
         <span className="flex shrink-0 items-center gap-1">
           {onRetry ? (
@@ -264,17 +277,17 @@ export function ErrorNotice({
               onClick={onRetry}
               className={`min-h-11 rounded border border-red-400/40 px-3 text-xs hover:bg-red-500/10 ${FOCUS_RING}`}
             >
-              {retryLabel}
+              {retryLabel ?? t("重试", "Retry")}
             </button>
           ) : null}
           {onDismiss ? (
             <button
               type="button"
               onClick={onDismiss}
-              aria-label="关闭错误提示"
+              aria-label={t("关闭错误提示", "Dismiss error")}
               className={`min-h-11 rounded px-3 text-xs text-red-200/80 hover:bg-red-500/10 ${FOCUS_RING}`}
             >
-              关闭
+              {t("关闭", "Close")}
             </button>
           ) : null}
         </span>
@@ -292,7 +305,17 @@ const BADGE_LABEL: Record<string, string> = {
   unknown: "未知",
 };
 
+const BADGE_LABEL_EN: Record<string, string> = {
+  ...STATUS_LABEL_EN,
+  online: "Online",
+  warn: "Warning",
+  critical: "Critical",
+  offline: "Offline",
+  unknown: "Unknown",
+};
+
 export function StatusBadge({ status }: { status: string }) {
+  const { locale } = useI18n();
   const styles: Record<string, string> = {
     online: "border-emerald-500/40 bg-emerald-500/10 text-emerald-300",
     succeeded: "border-emerald-500/40 bg-emerald-500/10 text-emerald-300",
@@ -316,12 +339,15 @@ export function StatusBadge({ status }: { status: string }) {
         styles[status] ?? styles.detected
       }`}
     >
-      {BADGE_LABEL[status] ?? status}
+      {locale === "en"
+        ? (BADGE_LABEL_EN[status] ?? status)
+        : (BADGE_LABEL[status] ?? status)}
     </span>
   );
 }
 
 export function RiskBadge({ risk }: { risk: DiagnosisRisk }) {
+  const { t } = useI18n();
   const styles: Record<DiagnosisRisk, string> = {
     low: "border-emerald-500/40 bg-emerald-500/10 text-emerald-300",
     medium: "border-amber-500/40 bg-amber-500/10 text-amber-300",
@@ -331,7 +357,8 @@ export function RiskBadge({ risk }: { risk: DiagnosisRisk }) {
     <span
       className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs ${styles[risk]}`}
     >
-      风险：{risk === "low" ? "低" : risk === "medium" ? "中" : "高"}
+      {t("风险：", "Risk: ")}
+      {risk === "low" ? t("低", "Low") : risk === "medium" ? t("中", "Medium") : t("高", "High")}
     </span>
   );
 }
@@ -340,6 +367,12 @@ const CONFIDENCE_LABEL: Record<string, string> = {
   high: "高",
   medium: "中",
   low: "低",
+};
+
+const CONFIDENCE_LABEL_EN: Record<string, string> = {
+  high: "high",
+  medium: "medium",
+  low: "low",
 };
 
 export function EvidenceLine({
@@ -351,13 +384,24 @@ export function EvidenceLine({
   successRate: number | null;
   confidence: string;
 }) {
+  const { locale, t } = useI18n();
   if (sampleSize === 0) {
-    return <span className="text-xs text-slate-400">暂无历史病例，使用模板诊断</span>;
+    return (
+      <span className="text-xs text-slate-400">
+        {t(
+          "暂无历史病例，使用模板诊断",
+          "No historical cases; using template diagnosis",
+        )}
+      </span>
+    );
   }
   return (
     <span className="text-xs text-sky-300">
-      {sampleSize} 个类似病例，成功率 {formatPercent(successRate)} · 置信度{" "}
-      {CONFIDENCE_LABEL[confidence] ?? confidence}
+      {locale === "en"
+        ? `${sampleSize} similar case${sampleSize === 1 ? "" : "s"}, ${formatPercent(successRate)} success · ${CONFIDENCE_LABEL_EN[confidence] ?? confidence} confidence`
+        : `${sampleSize} 个类似病例，成功率 ${formatPercent(successRate)} · 置信度 ${
+            CONFIDENCE_LABEL[confidence] ?? confidence
+          }`}
     </span>
   );
 }

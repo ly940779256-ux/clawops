@@ -48,26 +48,95 @@ export class ApiError extends Error {
   }
 }
 
-const SERVER_ERROR_MESSAGES: Record<string, string> = {
-  "task not found": "任务不存在或确认链接已失效",
-  "task is not pending confirmation":
-    "任务已不在待确认状态，可能已在其他设备处理",
-  "instance not found": "实例不存在",
-  "invalid task status": "任务状态筛选无效",
-  "invalid rule stage": "规则阶段筛选无效",
-  "invalid JSON body": "请求格式错误",
-  "authentication required": "登录已失效，请重新登录",
-  "invalid username or password": "用户名或密码错误",
-  "username is already registered": "该用户名已被注册",
-  "invalid instance token": "实例接入令牌无效",
-  "signup is disabled": "当前未开放注册",
+type ApiLocale = "zh" | "en";
+let apiLocale: ApiLocale = "zh";
+
+export function setApiLocale(locale: ApiLocale): void {
+  apiLocale = locale;
+}
+
+const SERVER_ERROR_MESSAGES: Record<
+  string,
+  { zh: string; en: string }
+> = {
+  "task not found": {
+    zh: "任务不存在或确认链接已失效",
+    en: "Task not found or the confirmation link has expired.",
+  },
+  "task is not pending confirmation": {
+    zh: "任务已不在待确认状态，可能已在其他设备处理",
+    en: "This task is no longer awaiting confirmation. It may have been handled on another device.",
+  },
+  "instance not found": { zh: "实例不存在", en: "Instance not found." },
+  "invalid task status": {
+    zh: "任务状态筛选无效",
+    en: "Invalid task status filter.",
+  },
+  "invalid rule stage": {
+    zh: "规则阶段筛选无效",
+    en: "Invalid rule stage filter.",
+  },
+  "invalid JSON body": { zh: "请求格式错误", en: "Invalid request body." },
+  "authentication required": {
+    zh: "登录已失效，请重新登录",
+    en: "Your session has expired. Sign in again.",
+  },
+  "invalid username or password": {
+    zh: "用户名或密码错误",
+    en: "Invalid username or password.",
+  },
+  "username is already registered": {
+    zh: "该用户名已被注册",
+    en: "That username is already registered.",
+  },
+  "invalid instance token": {
+    zh: "实例接入令牌无效",
+    en: "Invalid instance access token.",
+  },
+  "signup is disabled": {
+    zh: "当前未开放注册",
+    en: "Registration is currently disabled.",
+  },
+  "username must be 3-32 characters using letters, numbers, _ or -": {
+    zh: "用户名需为 3–32 位字母、数字、下划线或连字符",
+    en: "Username must be 3-32 characters using letters, numbers, _ or -.",
+  },
+  "password must be 8-128 characters": {
+    zh: "密码长度需为 8–128 个字符",
+    en: "Password must be 8-128 characters.",
+  },
+  "name must be 1-60 characters": {
+    zh: "实例名称需为 1–60 个字符",
+    en: "Instance name must be 1-60 characters.",
+  },
 };
 
+function localizedMessage(zh: string, en: string): string {
+  return apiLocale === "en" ? en : zh;
+}
+
 function friendlyError(status: number, message: string | undefined): string {
-  if (message) return SERVER_ERROR_MESSAGES[message] ?? message;
-  if (status === 404) return "资源不存在或链接已失效";
-  if (status >= 500) return "云端服务暂时不可用，请稍后重试";
-  return `请求失败（HTTP ${status}）`;
+  if (message) {
+    const translated = SERVER_ERROR_MESSAGES[message];
+    if (translated) return translated[apiLocale];
+    return message;
+  }
+  if (status === 404) {
+    return localizedMessage(
+      "资源不存在或链接已失效",
+      "The resource does not exist or the link has expired.",
+    );
+  }
+  if (status >= 500) {
+    return localizedMessage(
+      "云端服务暂时不可用，请稍后重试",
+      "The cloud service is temporarily unavailable. Try again shortly.",
+    );
+  }
+  return localizedMessage(
+    `请求失败（HTTP ${status}）`,
+    `Request failed (HTTP ${status}).`,
+  );
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -85,7 +154,13 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       headers,
     });
   } catch {
-    throw new ApiError(0, "无法连接云端服务，请确认服务已启动");
+    throw new ApiError(
+      0,
+      localizedMessage(
+        "无法连接云端服务，请确认服务已启动",
+        "Cannot reach the cloud service. Confirm that it is running.",
+      ),
+    );
   }
 
   if (!response.ok) {
@@ -104,7 +179,13 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   try {
     return (await response.json()) as T;
   } catch {
-    throw new ApiError(response.status, "云端返回了无法解析的数据");
+    throw new ApiError(
+      response.status,
+      localizedMessage(
+        "云端返回了无法解析的数据",
+        "The cloud returned an unreadable response.",
+      ),
+    );
   }
 }
 
@@ -207,7 +288,10 @@ export const api = {
 function messageOf(caught: unknown): string {
   if (caught instanceof ApiError) return caught.message;
   if (caught instanceof Error && caught.message) return caught.message;
-  return "请求失败，请稍后重试";
+  return localizedMessage(
+    "请求失败，请稍后重试",
+    "Request failed. Try again shortly.",
+  );
 }
 
 export interface PollingOptions {

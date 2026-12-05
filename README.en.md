@@ -24,7 +24,7 @@
   </a>
   <img alt="OpenClaw 2026.12.1" src="https://img.shields.io/badge/OpenClaw-2026.12.1-FF7A45?style=flat-square">
   <img alt="Node.js 22.19+" src="https://img.shields.io/badge/Node.js-%E2%89%A522.19-339933?style=flat-square&logo=nodedotjs&logoColor=white">
-  <img alt="74 tests passing" src="https://img.shields.io/badge/tests-74%2F74-2EA44F?style=flat-square">
+  <img alt="75 tests passing" src="https://img.shields.io/badge/tests-75%2F75-2EA44F?style=flat-square">
   <img alt="Contract v2" src="https://img.shields.io/badge/contract-v2-071421?style=flat-square">
   <img alt="Local-first" src="https://img.shields.io/badge/design-local--first-0B6E99?style=flat-square">
 </p>
@@ -64,7 +64,7 @@ OpenClaw users should not need to diagnose Gateway exits, corrupt JSON, expired 
 | **Confirmed repairs** | Four runbooks for channel reconnect, config rollback and restart, skill disablement, and sub-agent termination — all require user approval |
 | **Local diagnosis** | Pi agent with the user's own model credentials; honest template fallback when the model is unavailable or invalid |
 | **Cloud control plane** | SQLite events, task state machine, command leases and redelivery, case aggregation, rule distillation, and audit APIs |
-| **Responsive console** | Full desktop and mobile pages for overview, tasks, audits, cases, and instances, plus a minimal confirmation deep link |
+| **Responsive console** | Instant Chinese/English switching with persisted preference; desktop and mobile pages for overview, tasks, audits, cases, and instances, plus a minimal confirmation deep link |
 | **Reproducible validation** | Contract simulator, isolated OpenClaw environment, real-fault drills, and private test images |
 
 ## Product preview
@@ -130,7 +130,7 @@ npm run dev:cloud
 npm run dev:console
 ```
 
-Open <http://127.0.0.1:5173> and create an account on first use.
+Open <http://127.0.0.1:5173> and create an account on first use. Switch between Chinese and English from the top-right control, or open `/?lang=en` directly.
 
 ### Connect OpenClaw
 
@@ -199,7 +199,7 @@ Five additional monitors were validated against real breakage and recovery in th
 
 ```bash
 npm run typecheck   # six workspaces
-npm test            # 74 independent tests
+npm test            # 75 independent tests
 npm run build       # production console build
 npm audit           # dependency audit
 ```

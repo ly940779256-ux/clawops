@@ -9,6 +9,7 @@ import {
 } from "react";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { api, type AuthUser } from "./api";
+import { useI18n } from "./i18n";
 
 interface AuthState {
   user: AuthUser | null;
@@ -76,6 +77,7 @@ export function useAuth(): AuthState {
 
 export function RequireAuth() {
   const { user, loading } = useAuth();
+  const { t } = useI18n();
   const location = useLocation();
   if (loading) {
     return (
@@ -83,7 +85,7 @@ export function RequireAuth() {
         role="status"
         className="flex min-h-dvh items-center justify-center bg-ink text-sm text-slate-400"
       >
-        正在验证登录状态…
+        {t("正在验证登录状态…", "Checking your session…")}
       </div>
     );
   }

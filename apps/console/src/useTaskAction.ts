@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { RepairTask } from "@clawops/contract";
 import { api } from "./api";
+import { useI18n } from "./i18n";
 
 export type TaskActionKind = "confirm" | "reject";
 
@@ -9,6 +10,7 @@ export function useTaskAction(
   onUpdated: (task: RepairTask) => void,
   refresh: () => void,
 ) {
+  const { t } = useI18n();
   const [pending, setPending] = useState<TaskActionKind | null>(null);
   const [error, setError] = useState<string | null>(null);
   const pendingRef = useRef(false);
@@ -40,7 +42,11 @@ export function useTaskAction(
         onUpdated(task);
       } catch (caught) {
         if (taskIdRef.current !== requestedTaskId) return;
-        setError(caught instanceof Error ? caught.message : "操作失败，请重试");
+        setError(
+          caught instanceof Error
+            ? caught.message
+            : t("操作失败，请重试", "Action failed. Try again."),
+        );
         refresh();
       } finally {
         if (taskIdRef.current === requestedTaskId) {
@@ -49,7 +55,7 @@ export function useTaskAction(
         }
       }
     },
-    [onUpdated, refresh],
+    [onUpdated, refresh, t],
   );
 
   const clearError = useCallback(() => setError(null), []);

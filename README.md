@@ -24,7 +24,7 @@
   </a>
   <img alt="OpenClaw 2026.12.1" src="https://img.shields.io/badge/OpenClaw-2026.12.1-FF7A45?style=flat-square">
   <img alt="Node.js 22.19+" src="https://img.shields.io/badge/Node.js-%E2%89%A522.19-339933?style=flat-square&logo=nodedotjs&logoColor=white">
-  <img alt="74 tests passing" src="https://img.shields.io/badge/tests-74%2F74-2EA44F?style=flat-square">
+  <img alt="75 tests passing" src="https://img.shields.io/badge/tests-75%2F75-2EA44F?style=flat-square">
   <img alt="Contract v2" src="https://img.shields.io/badge/contract-v2-071421?style=flat-square">
   <img alt="Local-first" src="https://img.shields.io/badge/design-local--first-0B6E99?style=flat-square">
 </p>
@@ -63,7 +63,7 @@
 | **受控修复** | 渠道重连、配置回滚重启、禁用技能、终止子 agent 四条 runbook，全部要求用户确认 |
 | **本地诊断** | Pi agent + 用户自己的模型凭据；无 Key、超时或输出不合契约时如实降级为模板 |
 | **云端管理面** | SQLite 事件、任务状态机、命令租约与重投、病例聚合、规则蒸馏、审计查询 |
-| **响应式控制台** | 总览、任务、审计、病例、实例全功能适配桌面与手机；提供极简确认深链 |
+| **响应式控制台** | 中英双语可即时切换并记住偏好；总览、任务、审计、病例、实例适配桌面与手机，提供极简确认深链 |
 | **可复现验收** | 契约模拟器、隔离 OpenClaw 环境、真实故障驱动和私有测试镜像 |
 
 ## 界面预览
@@ -129,7 +129,7 @@ npm run dev:cloud
 npm run dev:console
 ```
 
-打开 <http://127.0.0.1:5173>，首次使用时创建账号。
+打开 <http://127.0.0.1:5173>，首次使用时创建账号。右上角可随时切换中文 / English，也可直接访问 `/?lang=en`。
 
 ### 接入 OpenClaw
 
@@ -205,7 +205,7 @@ Docker 只覆盖云端与模拟器，边车必须运行在用户机器上。
 
 ```bash
 npm run typecheck   # 六个 workspace
-npm test            # 74 个独立测试
+npm test            # 75 个独立测试
 npm run build       # 控制台生产构建
 npm audit           # 依赖审计
 ```

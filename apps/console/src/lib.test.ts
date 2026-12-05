@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { translate } from "./i18n.tsx";
 import {
+  actionLabel,
   auditKindLabel,
   confirmUrl,
   countOnlineInstances,
   formatPercent,
   formatTime,
   isLoopbackHost,
+  kindLabel,
   normalizeInstance,
   normalizeRule,
   normalizeStats,
@@ -29,6 +32,18 @@ function instance(overrides: Partial<InstanceView> = {}): InstanceView {
     ...overrides,
   };
 }
+
+test("English localization covers status, labels, and interpolation", () => {
+  assert.equal(translate("en", "你好", "Hello"), "Hello");
+  assert.equal(translate("en", "{n} 个", "{n} items", { n: 3 }), "3 items");
+  assert.equal(translate("zh", "{n} 个", "{n} items", { n: 3 }), "3 个");
+  assert.equal(kindLabel("channel", "en"), "Channel offline");
+  assert.equal(actionLabel("rollback_config", "en"), "Roll back config and restart");
+  assert.equal(auditKindLabel("confirm", "en"), "Approval");
+  assert.equal(taskStatusMessage("executing", undefined, "en")?.title, "Repair in progress");
+  assert.equal(taskStatusMessage("failed", undefined, "en")?.title, "Repair failed");
+  assert.match(taskStatusMessage("succeeded", false, "en")?.title ?? "", /self-check failed/);
+});
 
 test("formatPercent handles null and rounds", () => {
   assert.equal(formatPercent(0.955), "95.5%");

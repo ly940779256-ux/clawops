@@ -1,9 +1,10 @@
-import {
-  ACTION_LABEL,
-  type CaseRecord,
-  type DiagnosisCard,
-  type DiagnosisEvidence,
+import type {
+  CaseRecord,
+  DiagnosisCard,
+  DiagnosisEvidence,
 } from "@clawops/contract";
+import { useI18n } from "../i18n";
+import { actionLabel } from "../lib";
 import { Card, EvidenceLine, RiskBadge } from "../ui";
 
 export function TaskPanel({
@@ -15,6 +16,7 @@ export function TaskPanel({
   evidence?: DiagnosisEvidence;
   engine?: string;
 }) {
+  const { locale, t } = useI18n();
   return (
     <Card>
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -25,23 +27,27 @@ export function TaskPanel({
       </div>
       <dl className="mt-4 grid gap-3 text-sm md:grid-cols-2">
         <div className="min-w-0">
-          <dt className="text-xs text-slate-400">原因</dt>
+          <dt className="text-xs text-slate-400">{t("原因", "Cause")}</dt>
           <dd className="mt-1 break-words text-slate-200">{card.reason}</dd>
         </div>
         <div className="min-w-0">
-          <dt className="text-xs text-slate-400">影响</dt>
+          <dt className="text-xs text-slate-400">{t("影响", "Impact")}</dt>
           <dd className="mt-1 break-words text-slate-200">{card.impact}</dd>
         </div>
         <div className="min-w-0">
-          <dt className="text-xs text-slate-400">建议</dt>
+          <dt className="text-xs text-slate-400">
+            {t("建议", "Recommendation")}
+          </dt>
           <dd className="mt-1 break-words text-slate-200">{card.suggestion}</dd>
         </div>
         <div className="min-w-0">
           <dt className="text-xs text-slate-400">
-            {card.action === "notify_only" ? "处置方式" : "修复动作"}
+            {card.action === "notify_only"
+              ? t("处置方式", "Handling")
+              : t("修复动作", "Repair action")}
           </dt>
           <dd className="mt-1 break-words font-medium text-accent">
-            {ACTION_LABEL[card.action]}
+            {actionLabel(card.action, locale)}
           </dd>
         </div>
       </dl>
@@ -52,7 +58,8 @@ export function TaskPanel({
           confidence={evidence?.confidence ?? "low"}
         />
         <span className="text-xs text-slate-400">
-          诊断引擎：{engine ?? "template"}
+          {t("诊断引擎：", "Diagnosis engine: ")}
+          {engine ?? "template"}
         </span>
       </div>
     </Card>
@@ -60,8 +67,13 @@ export function TaskPanel({
 }
 
 export function CaseList({ cases }: { cases: CaseRecord[] }) {
+  const { locale, t } = useI18n();
   if (cases.length === 0) {
-    return <p className="text-sm text-slate-400">该任务还没有关联病例。</p>;
+    return (
+      <p className="text-sm text-slate-400">
+        {t("该任务还没有关联病例。", "This task has no linked cases yet.")}
+      </p>
+    );
   }
   return (
     <div className="space-y-2">
@@ -71,7 +83,7 @@ export function CaseList({ cases }: { cases: CaseRecord[] }) {
           className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line/60 px-3 py-2 text-sm"
         >
           <span className="min-w-0 break-words text-slate-200">
-            {entry.card_title || "未命名病例"}
+            {entry.card_title || t("未命名病例", "Untitled case")}
           </span>
           <span className="text-xs text-slate-400">
             <span
@@ -79,10 +91,12 @@ export function CaseList({ cases }: { cases: CaseRecord[] }) {
                 entry.outcome === "succeeded" ? "text-emerald-300" : "text-red-300"
               }
             >
-              {entry.outcome === "succeeded" ? "成功" : "失败"}
+              {entry.outcome === "succeeded"
+                ? t("成功", "Succeeded")
+                : t("失败", "Failed")}
             </span>
             {" · "}
-            {ACTION_LABEL[entry.action] ?? entry.action} · {entry.engine} ·{" "}
+            {actionLabel(entry.action, locale)} · {entry.engine} ·{" "}
             {entry.elapsed_ms}ms
           </span>
         </div>
