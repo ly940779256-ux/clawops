@@ -235,6 +235,44 @@ test("similar derives fault kind from fingerprint prefix when no case exists", (
   assert.equal(result.rule.rule_id, "generic-down");
 });
 
+test("similar shares case outcome without instance or task identity", () => {
+  const { store, db } = fixture();
+  db.prepare(
+    "INSERT INTO instances (instance_id, created_ts) VALUES (?, ?)",
+  ).run("claw-secret-instance", 1);
+  db.prepare(
+    `INSERT INTO cases
+       (case_id, instance_id, task_id, fingerprint, signature_json, card_title, action,
+        action_params_json, engine, outcome, verification_ok, elapsed_ms, created_ts)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    "case-1",
+    "claw-secret-instance",
+    "t-secret-task",
+    "channel:feishu:token-expired",
+    JSON.stringify({
+      fingerprint: "channel:feishu:token-expired",
+      kind: "channel",
+      subject: "feishu",
+      detail: "token expired",
+    }),
+    "你的飞书渠道掉线了",
+    "reconnect_channel",
+    JSON.stringify({ channel: "feishu" }),
+    "template",
+    "succeeded",
+    1,
+    1_200,
+    2_000,
+  );
+  const result = store.similar("channel:feishu:token-expired", 5) as any;
+  assert.equal(result.cases.length, 1);
+  assert.equal(result.cases[0].case_id, "case-1");
+  assert.equal("instance_id" in result.cases[0], false);
+  assert.equal("task_id" in result.cases[0], false);
+  assert.equal(result.cases[0].card_title, "你的飞书渠道掉线了");
+});
+
 test("event sequence is deduplicated per boot", () => {
   const { store } = fixture();
   const event = heartbeat("i-5");

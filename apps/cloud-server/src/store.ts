@@ -1355,7 +1355,18 @@ export class CloudStore {
     return {
       coach,
       rule,
-      cases: this.listCases(fingerprint, undefined, limit),
+      cases: this.listCases(fingerprint, undefined, limit).map((record) => ({
+        case_id: record.case_id,
+        signature: record.signature,
+        card_title: record.card_title,
+        action: record.action,
+        action_params: record.action_params,
+        engine: record.engine,
+        outcome: record.outcome,
+        verification_ok: record.verification_ok,
+        elapsed_ms: record.elapsed_ms,
+        created_ts: record.created_ts,
+      })),
     };
   }
 

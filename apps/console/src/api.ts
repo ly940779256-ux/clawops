@@ -60,8 +60,8 @@ const SERVER_ERROR_MESSAGES: Record<
   { zh: string; en: string }
 > = {
   "task not found": {
-    zh: "任务不存在或确认链接已失效",
-    en: "Task not found or the confirmation link has expired.",
+    zh: "任务不存在或已被清理",
+    en: "Task not found or already cleaned up.",
   },
   "task is not pending confirmation": {
     zh: "任务已不在待确认状态，可能已在其他设备处理",
@@ -93,6 +93,14 @@ const SERVER_ERROR_MESSAGES: Record<
     zh: "实例接入令牌无效",
     en: "Invalid instance access token.",
   },
+  "too many attempts, try again later": {
+    zh: "尝试次数过多，请稍后再试",
+    en: "Too many attempts. Try again later.",
+  },
+  "payload too large": {
+    zh: "请求内容过大",
+    en: "The request payload is too large.",
+  },
   "signup is disabled": {
     zh: "当前未开放注册",
     en: "Registration is currently disabled.",
@@ -123,8 +131,8 @@ function friendlyError(status: number, message: string | undefined): string {
   }
   if (status === 404) {
     return localizedMessage(
-      "资源不存在或链接已失效",
-      "The resource does not exist or the link has expired.",
+      "资源不存在或已被清理",
+      "The resource does not exist or has been cleaned up.",
     );
   }
   if (status >= 500) {

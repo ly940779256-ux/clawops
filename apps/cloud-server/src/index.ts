@@ -1,6 +1,7 @@
-import { createReadStream, statSync } from "node:fs";
+import { createReadStream, readFileSync, statSync } from "node:fs";
 import { serve } from "@hono/node-server";
 import { Hono, type Context } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { stream } from "hono/streaming";
@@ -23,6 +24,7 @@ import {
 } from "./auth.ts";
 import { ensureConnectorArchive, installerScript } from "./connector.ts";
 import { db } from "./db.ts";
+import { AttemptLimiter } from "./ratelimit.ts";
 import { CloudStore } from "./store.ts";
 
 type AppEnv = {
@@ -40,10 +42,28 @@ const cloudUrl = (
 ).replace(/\/+$/, "");
 const signupDisabled = process.env.CLAWOPS_SIGNUP_DISABLED === "1";
 const corsOrigin = process.env.CLAWOPS_CORS_ORIGIN;
+const version = (() => {
+  try {
+    const pkg = JSON.parse(
+      readFileSync(new URL("../../../package.json", import.meta.url), "utf8"),
+    ) as { version?: unknown };
+    return typeof pkg.version === "string" ? pkg.version : "0.0.0";
+  } catch {
+    return "0.0.0";
+  }
+})();
 
 if (corsOrigin) {
   app.use("*", cors({ origin: corsOrigin, credentials: true }));
 }
+
+app.use(
+  "/api/*",
+  bodyLimit({
+    maxSize: 256 * 1024,
+    onError: (c) => c.json({ error: "payload too large" }, 413),
+  }),
+);
 
 app.use("/api/*", async (c, next) => {
   await next();
@@ -156,13 +176,21 @@ function usernamePassword(body: unknown): { username: string; password: string }
   };
 }
 
+const signupLimiter = new AttemptLimiter(20, 60 * 60_000);
+const loginLimiter = new AttemptLimiter(10, 15 * 60_000);
+
+function clientAddress(c: Context<AppEnv>): string {
+  const forwarded = c.req.header("x-forwarded-for")?.split(",")[0]?.trim();
+  return forwarded || c.req.header("x-real-ip")?.trim() || "local";
+}
+
 app.get("/health", (c) => {
   db.prepare("SELECT 1").get();
-  return c.json({ ok: true, status: "live" });
+  return c.json({ ok: true, status: "live", version });
 });
 
 app.get("/api/meta", (c) =>
-  c.json({ cloud_url: cloudUrl, signup_enabled: !signupDisabled }),
+  c.json({ cloud_url: cloudUrl, signup_enabled: !signupDisabled, version }),
 );
 
 app.get("/install.ps1", (c) => {
@@ -200,6 +228,10 @@ app.get("/api/agent/connector.tar.gz", (c) => {
 
 app.post("/api/auth/signup", async (c) => {
   if (signupDisabled) return c.json({ error: "signup is disabled" }, 403);
+  if (!signupLimiter.allow(clientAddress(c))) {
+    c.header("retry-after", "3600");
+    return c.json({ error: "too many attempts, try again later" }, 429);
+  }
   let body: unknown;
   try {
     body = await c.req.json();
@@ -226,8 +258,14 @@ app.post("/api/auth/login", async (c) => {
   if (!username || !password) {
     return c.json({ error: "username and password are required" }, 400);
   }
+  const limiterKey = `${clientAddress(c)}|${username.toLowerCase()}`;
+  if (!loginLimiter.allow(limiterKey)) {
+    c.header("retry-after", "900");
+    return c.json({ error: "too many attempts, try again later" }, 429);
+  }
   const user = auth.authenticate(username, password);
   if (!user) return c.json({ error: "invalid username or password" }, 401);
+  loginLimiter.reset(limiterKey);
   startSession(c, user);
   return c.json({ user });
 });
