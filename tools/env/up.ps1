@@ -16,6 +16,12 @@ $stateDir = Join-Path $runtimeDir "state"
 $configPath = Join-Path $stateDir "openclaw.json"
 $workspaceDir = Join-Path $runtimeDir "workspace"
 $pluginDir = Join-Path $repoRoot "apps\agent-plugin"
+$pluginEntry = Join-Path $pluginDir "dist\index.js"
+if (-not (Test-Path -LiteralPath $pluginEntry)) {
+  Write-Host "[clawops] Building the plugin bundle ..."
+  & node (Join-Path $repoRoot "tools\onboard\build-plugin.mjs")
+  if ($LASTEXITCODE -ne 0) { throw "Plugin bundle build failed" }
+}
 $expectedVersion = "2026.12.1"
 
 $env:OPENCLAW_HOME = Join-Path $runtimeDir "home"

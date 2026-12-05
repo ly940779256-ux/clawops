@@ -44,6 +44,7 @@ export function ensureConnectorArchive(): {
 export function installerScript(cloudUrl: string): string {
   const safeUrl = cloudUrl.replaceAll("'", "''");
   return `$ErrorActionPreference = "Stop"
+Write-Host "[clawops] cloud installer 2026-12-05.4"
 $cloud = '${safeUrl}'
 
 $instanceId = if ($env:CLAWOPS_INSTANCE_ID) {

@@ -37,6 +37,8 @@ const result = spawnSync(
   [
     "--force-local",
     "--dereference",
+    "--hard-dereference",
+    "--exclude=node_modules/@clawops",
     "-czf",
     output,
     "apps/agent-plugin",

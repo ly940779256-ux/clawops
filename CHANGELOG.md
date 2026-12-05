@@ -29,6 +29,8 @@ versioning; pre-1.0 releases may change contracts between minor versions.
   the plugin as a copy instead of a link. Package installs cannot use the
   TypeScript source fallback, and linked plugin entries failed OpenClaw's
   directory boundary checks.
+- The connector archive materializes hard links and excludes workspace symlinks,
+  because OpenClaw rejects hardlinked extension entries during install.
 
 ## [0.2.0] — 2026-12-05
 

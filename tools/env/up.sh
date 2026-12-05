@@ -69,6 +69,9 @@ fi
 
 if ! openclaw plugins inspect clawops-agent --json >/dev/null 2>&1; then
   echo "[clawops] 挂载伴侣插件 ..."
+  if [ ! -f "$PLUGIN_DIR/dist/index.js" ]; then
+    node "$REPO_ROOT/tools/onboard/build-plugin.mjs"
+  fi
   openclaw plugins install --link "$PLUGIN_DIR" --force --accept-capabilities
 fi
 

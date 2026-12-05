@@ -11,6 +11,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+Write-Host "[clawops] onboarding installer 2026-12-05.4 (compiled plugin, copy install)"
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 $sidecarEntry = Join-Path $repoRoot "apps\sidecar\standalone.mjs"
 if (-not (Test-Path -LiteralPath $sidecarEntry)) {
