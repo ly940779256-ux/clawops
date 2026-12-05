@@ -2,52 +2,64 @@ import type {
   CaseRecord,
   DiagnosisCard,
   DiagnosisEvidence,
+  FaultKind,
 } from "@clawops/contract";
 import { useI18n } from "../i18n";
-import { actionLabel } from "../lib";
+import { actionLabel, localizeDiagnosisCard } from "../lib";
 import { Card, EvidenceLine, RiskBadge } from "../ui";
 
 export function TaskPanel({
   card,
+  kind,
+  subject,
   evidence,
   engine,
 }: {
   card: DiagnosisCard;
+  kind: FaultKind;
+  subject: string;
   evidence?: DiagnosisEvidence;
   engine?: string;
 }) {
   const { locale, t } = useI18n();
+  const displayCard = localizeDiagnosisCard(card, kind, subject, locale);
   return (
     <Card>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <h2 className="min-w-0 break-words text-lg font-semibold text-white">
-          {card.title}
+          {displayCard.title}
         </h2>
-        <RiskBadge risk={card.risk} />
+        <RiskBadge risk={displayCard.risk} />
       </div>
       <dl className="mt-4 grid gap-3 text-sm md:grid-cols-2">
         <div className="min-w-0">
           <dt className="text-xs text-slate-400">{t("原因", "Cause")}</dt>
-          <dd className="mt-1 break-words text-slate-200">{card.reason}</dd>
+          <dd className="mt-1 break-words text-slate-200">
+            {displayCard.reason}
+          </dd>
         </div>
         <div className="min-w-0">
           <dt className="text-xs text-slate-400">{t("影响", "Impact")}</dt>
-          <dd className="mt-1 break-words text-slate-200">{card.impact}</dd>
+          <dd className="mt-1 break-words text-slate-200">
+            {displayCard.impact}
+          </dd>
         </div>
         <div className="min-w-0">
           <dt className="text-xs text-slate-400">
             {t("建议", "Recommendation")}
           </dt>
-          <dd className="mt-1 break-words text-slate-200">{card.suggestion}</dd>
+          <dd className="mt-1 break-words text-slate-200">
+            {displayCard.suggestion}
+          </dd>
         </div>
         <div className="min-w-0">
           <dt className="text-xs text-slate-400">
-            {card.action === "notify_only"
+            {displayCard.action === "notify_only"
               ? t("处置方式", "Handling")
               : t("修复动作", "Repair action")}
           </dt>
           <dd className="mt-1 break-words font-medium text-accent">
-            {actionLabel(card.action, locale)}
+            {actionLabel(displayCard.action, locale)}
           </dd>
         </div>
       </dl>

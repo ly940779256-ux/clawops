@@ -81,6 +81,8 @@ export function ConfirmPage() {
             {data.card ? (
               <TaskPanel
                 card={data.card}
+                kind={data.signature.kind}
+                subject={data.signature.subject}
                 evidence={data.evidence}
                 engine={data.engine}
               />

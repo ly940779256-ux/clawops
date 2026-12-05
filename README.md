@@ -69,11 +69,11 @@
 ## 界面预览
 
 <p align="center">
-  <img src="./docs/screenshots/console-tasks.png" alt="ClawOps 任务中心：飞书渠道掉线诊断卡片，显示历史病例、成功率与置信度" width="100%">
+  <img src="./docs/screenshots/console-tasks-zh.png" alt="ClawOps 中文任务中心：飞书渠道掉线诊断卡片，显示历史病例、成功率与置信度" width="100%">
 </p>
 
 <p align="center">
-  <sub>任务中心：诊断卡片、历史成功率与确认入口。截图为离线模拟器数据。</sub>
+  <sub>中文界面：任务中心、诊断卡片、历史成功率与确认入口。截图为离线模拟器数据。</sub>
 </p>
 
 ## 工作原理

@@ -70,11 +70,11 @@ OpenClaw users should not need to diagnose Gateway exits, corrupt JSON, expired 
 ## Product preview
 
 <p align="center">
-  <img src="./docs/screenshots/console-tasks.png" alt="ClawOps task center showing a Feishu channel diagnostic card with historical cases, success rate, and confidence" width="100%">
+  <img src="./docs/screenshots/console-tasks-en.png" alt="ClawOps English task center showing a Feishu channel diagnostic card with historical cases, success rate, and confidence" width="100%">
 </p>
 
 <p align="center">
-  <sub>Task center with diagnosis, historical success rate, and approval entry. Screenshot uses offline simulator data; the current UI is Chinese-first.</sub>
+  <sub>English interface: task center, diagnosis card, historical success rate, and approval entry. Screenshot uses offline simulator data.</sub>
 </p>
 
 ## How it works

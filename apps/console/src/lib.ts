@@ -548,6 +548,118 @@ export function actionLabel(
   return locale === "en" ? ACTION_LABEL_EN[action] : ACTION_LABEL[action];
 }
 
+const CARD_COPY_EN: Record<
+  FaultKind,
+  {
+    title: (subject: string) => string;
+    reason: string;
+    impact: string;
+    suggestion: string;
+  }
+> = {
+  channel: {
+    title: (subject) => `Channel issue: ${subject}`,
+    reason: "The channel credentials are invalid or expired.",
+    impact: "Messages cannot be sent or received through this channel.",
+    suggestion:
+      "Reauthorize the channel or restore its last known-good configuration.",
+  },
+  config: {
+    title: () => "OpenClaw failed to start",
+    reason: "The current OpenClaw configuration is invalid.",
+    impact: "OpenClaw cannot work until the configuration is repaired.",
+    suggestion:
+      "Restore the last known-good configuration and restart the Gateway.",
+  },
+  gateway_down: {
+    title: () => "OpenClaw is offline",
+    reason: "The Gateway process exited and was not restarted automatically.",
+    impact: "OpenClaw is completely unavailable.",
+    suggestion:
+      "Restart the Gateway with the last known-good configuration and verify health.",
+  },
+  skill_loop: {
+    title: (subject) => `Skill keeps failing: ${subject}`,
+    reason: "The skill failed repeatedly in a short time window.",
+    impact: "Repeated failures are slowing down other work.",
+    suggestion:
+      "Disable this skill first; other capabilities continue to work.",
+  },
+  subagent: {
+    title: () => "A background task is stuck",
+    reason: "It has been running for more than five minutes and keeps using tokens.",
+    impact: "It is continuing to consume model budget.",
+    suggestion: "Stop the background task now.",
+  },
+  message_delivery: {
+    title: () => "Message delivery is unhealthy",
+    reason: "A message stalled during receipt, generation, or delivery.",
+    impact: "Users may not receive a reply or know whether it was delivered.",
+    suggestion:
+      "Inspect the stalled stage; do not resend until recovery is confirmed.",
+  },
+  automation: {
+    title: () => "Automation or queue issue",
+    reason:
+      "A scheduled task did not run as planned, its result was not delivered, or the queue is blocked.",
+    impact: "Reminders and automation results may be delayed or missing.",
+    suggestion:
+      "Check execution history and delivery state; do not blindly rerun the task.",
+  },
+  resource: {
+    title: () => "Resource or performance issue",
+    reason:
+      "Disk, WAL, memory, event-loop, or process stability has remained unhealthy.",
+    impact: "The instance may become slow, crash, or fail to start.",
+    suggestion:
+      "Review the sustained evidence before cleaning up or restarting.",
+  },
+  upgrade: {
+    title: () => "Upgrade or compatibility issue",
+    reason:
+      "A preflight, version switch, schema, or plugin compatibility check failed.",
+    impact:
+      "The instance may fail to start, or core may run while plugins are unavailable.",
+    suggestion:
+      "Use update records and recovery points; do not roll back the database directly.",
+  },
+  dependency: {
+    title: () => "Critical dependency failure",
+    reason: "A provider, plugin, worker, or network stage keeps failing.",
+    impact:
+      "Model calls, message delivery, or task execution may fail.",
+    suggestion:
+      "Locate the first failing stage instead of changing credentials or restarting blindly.",
+  },
+};
+
+const HAS_HAN = /\p{Script=Han}/u;
+
+export function localizeDiagnosisCard(
+  card: DiagnosisCard,
+  kind: FaultKind,
+  subject: string,
+  locale: "zh" | "en",
+): DiagnosisCard {
+  if (
+    locale === "zh" ||
+    (!HAS_HAN.test(card.title) &&
+      !HAS_HAN.test(card.reason) &&
+      !HAS_HAN.test(card.impact) &&
+      !HAS_HAN.test(card.suggestion))
+  ) {
+    return card;
+  }
+  const copy = CARD_COPY_EN[kind];
+  return {
+    ...card,
+    title: copy.title(subject),
+    reason: copy.reason,
+    impact: copy.impact,
+    suggestion: copy.suggestion,
+  };
+}
+
 const AUDIT_KIND_LABEL: Record<string, string> = {
   detect: "检测",
   diagnose: "诊断",

@@ -10,6 +10,7 @@ import {
   formatTime,
   isLoopbackHost,
   kindLabel,
+  localizeDiagnosisCard,
   normalizeInstance,
   normalizeRule,
   normalizeStats,
@@ -43,6 +44,23 @@ test("English localization covers status, labels, and interpolation", () => {
   assert.equal(taskStatusMessage("executing", undefined, "en")?.title, "Repair in progress");
   assert.equal(taskStatusMessage("failed", undefined, "en")?.title, "Repair failed");
   assert.match(taskStatusMessage("succeeded", false, "en")?.title ?? "", /self-check failed/);
+
+  const localized = localizeDiagnosisCard(
+    {
+      title: "你的飞书渠道掉线了",
+      reason: "授权 token 过期",
+      impact: "飞书消息无法收发",
+      suggestion: "重新授权即可恢复",
+      risk: "medium",
+      action: "reconnect_channel",
+      action_params: { channel: "feishu" },
+    },
+    "channel",
+    "feishu",
+    "en",
+  );
+  assert.equal(localized.title, "Channel issue: feishu");
+  assert.match(localized.reason, /credentials are invalid/);
 });
 
 test("formatPercent handles null and rounds", () => {

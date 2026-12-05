@@ -9,6 +9,7 @@ import {
   formatPercent,
   formatTime,
   kindLabel,
+  localizeDiagnosisCard,
   STATUS_LABEL,
   STATUS_LABEL_EN,
 } from "../lib";
@@ -112,13 +113,26 @@ export function TasksPage() {
                 <StatusBadge status={task.status} />
               </div>
               <div className="mt-2 break-words text-base font-semibold text-white">
-                {task.card?.title ??
-                  (locale === "en"
+                {task.card
+                  ? localizeDiagnosisCard(
+                      task.card,
+                      task.signature.kind,
+                      task.signature.subject,
+                      locale,
+                    ).title
+                  : locale === "en"
                     ? STATUS_LABEL_EN[task.status]
-                    : STATUS_LABEL[task.status])}
+                    : STATUS_LABEL[task.status]}
               </div>
               <div className="mt-1 break-words text-sm text-slate-400">
-                {task.card?.reason ?? task.signature.detail}
+                {task.card
+                  ? localizeDiagnosisCard(
+                      task.card,
+                      task.signature.kind,
+                      task.signature.subject,
+                      locale,
+                    ).reason
+                  : task.signature.detail}
               </div>
               {task.evidence ? (
                 <div className="mt-3">
@@ -188,6 +202,8 @@ export function TaskDetailPage() {
             {data.card ? (
               <TaskPanel
                 card={data.card}
+                kind={data.signature.kind}
+                subject={data.signature.subject}
                 evidence={data.evidence}
                 engine={data.engine}
               />
