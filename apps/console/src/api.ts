@@ -238,11 +238,36 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ name }),
     })) as OnboardingResult,
-  rotateInstanceToken: async (instanceId: string): Promise<OnboardingResult> =>
-    (await request<unknown>(
+  rotateInstanceToken: async (instanceId: string): Promise<OnboardingResult> => {
+    const raw = (await request<unknown>(
       `/api/instances/${encodeURIComponent(instanceId)}/token`,
       { method: "POST" },
-    )) as OnboardingResult,
+    )) as {
+      instance?: OnboardingResult["instance"];
+      instance_id?: unknown;
+      instance_token?: unknown;
+      setup_command?: unknown;
+    };
+    const flatId =
+      typeof raw.instance_id === "string" ? raw.instance_id : instanceId;
+    const instance =
+      raw.instance &&
+      typeof raw.instance === "object" &&
+      typeof raw.instance.instance_id === "string"
+        ? raw.instance
+        : {
+            instance_id: flatId,
+            display_name: flatId,
+            created_ts: Math.floor(Date.now() / 1000),
+          };
+    return {
+      instance,
+      instance_token:
+        typeof raw.instance_token === "string" ? raw.instance_token : "",
+      setup_command:
+        typeof raw.setup_command === "string" ? raw.setup_command : "",
+    };
+  },
   instances: async (): Promise<InstanceView[]> =>
     listOf(await request<unknown>("/api/instances"), normalizeInstance),
   stats: async (): Promise<Stats> =>

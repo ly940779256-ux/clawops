@@ -41,12 +41,14 @@ export function OnboardPage() {
     };
   }, []);
 
-  const created = result
-    ? data?.find((entry) => entry.instance_id === result.instance.instance_id)
+  const created = result?.instance
+    ? data?.find(
+        (entry) => entry && entry.instance_id === result.instance.instance_id,
+      )
     : undefined;
 
   const download = () => {
-    if (!result || !cloudUrl) return;
+    if (!result?.instance || !cloudUrl) return;
     try {
       const script = buildOnboardScript({
         cloudUrl,
@@ -380,7 +382,7 @@ export function OnboardPage() {
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  {result &&
+                  {result?.instance &&
                   result.instance.instance_id === instance.instance_id ? (
                     <button
                       type="button"

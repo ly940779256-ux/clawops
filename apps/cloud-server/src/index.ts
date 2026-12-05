@@ -321,8 +321,18 @@ app.post("/api/instances/:id/token", (c) => {
   if (!store.rotateInstanceToken(instanceId, user.user_id, hashToken(token))) {
     return c.json({ error: "instance not found" }, 404);
   }
+  const instance = store
+    .listInstances(user.user_id)
+    .find(
+      (entry) =>
+        (entry as { instance_id?: string }).instance_id === instanceId,
+    );
   return c.json({
-    instance_id: instanceId,
+    instance: instance ?? {
+      instance_id: instanceId,
+      display_name: instanceId,
+      created_ts: Math.floor(Date.now() / 1000),
+    },
     instance_token: token,
     setup_command: setupCommand(),
   });
