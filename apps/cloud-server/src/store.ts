@@ -173,6 +173,39 @@ export class CloudStore {
     return { instance_id: instanceId, display_name: displayName, created_ts: created };
   }
 
+  listUnclaimedInstances(): unknown[] {
+    return this.query(
+      "SELECT * FROM instances WHERE user_id IS NULL ORDER BY created_ts ASC",
+    ).map((instance) => ({
+      instance_id: instance.instance_id,
+      display_name: instance.display_name ?? "",
+      status: this.instanceStatus(instance),
+      last_heartbeat_ts: instance.last_heartbeat_ts,
+      created_ts: instance.created_ts,
+      channels: parseJson(instance.channels_json, []),
+      pending_tasks: this.queryOne(
+        `SELECT COUNT(*) AS count FROM tasks
+         WHERE instance_id = ? AND status IN ('pending_confirm','confirmed','executing')`,
+        instance.instance_id,
+      )?.count ?? 0,
+    }));
+  }
+
+  claimInstance(
+    instanceId: string,
+    userId: string,
+    tokenHash: string,
+  ): boolean {
+    const result = this.run(
+      "UPDATE instances SET user_id = ?, token_hash = ?, token_rotated_ts = ? WHERE instance_id = ? AND user_id IS NULL",
+      userId,
+      tokenHash,
+      this.now(),
+      instanceId,
+    );
+    return result.changes === 1;
+  }
+
   rotateInstanceToken(
     instanceId: string,
     userId: string,

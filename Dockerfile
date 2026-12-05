@@ -9,7 +9,7 @@ COPY apps/cloud-server/package.json apps/cloud-server/package.json
 COPY apps/agent-plugin/package.json apps/agent-plugin/package.json
 COPY apps/sidecar/package.json apps/sidecar/package.json
 COPY tools/mock-server/package.json tools/mock-server/package.json
-RUN npm ci --omit=dev --workspace @clawops/cloud-server --workspace @clawops/mock-server \
+RUN npm ci --omit=dev --workspace @clawops/cloud-server --workspace @clawops/mock-server --workspace @clawops/sidecar \
   && PREBUILD="linux-$(node -p process.arch).node" \
   && find node_modules/better-sqlite3/prebuilds -type f ! -name "$PREBUILD" -delete \
   && rm -rf node_modules/better-sqlite3/deps \
@@ -26,13 +26,20 @@ LABEL org.opencontainers.image.title="ClawOps"
 LABEL org.opencontainers.image.description="ClawOps OpenClaw cloud operations fallback service"
 
 WORKDIR /app
+RUN tdnf install -y tar gzip \
+  && tdnf clean all
 COPY --from=dependencies /app/node_modules node_modules
 COPY package.json package-lock.json ./
 COPY packages/contract packages/contract
 COPY apps/cloud-server apps/cloud-server
+COPY apps/agent-plugin apps/agent-plugin
+COPY apps/sidecar apps/sidecar
 COPY tools/mock-server tools/mock-server
+COPY tools/onboard tools/onboard
+COPY tsconfig.base.json tsconfig.base.json
 
-RUN echo "clawops:x:10001:10001:ClawOps:/tmp:/sbin/nologin" >> /etc/passwd \
+RUN node tools/onboard/build-bundle.mjs /app/clawops-connector.tar.gz \
+  && echo "clawops:x:10001:10001:ClawOps:/tmp:/sbin/nologin" >> /etc/passwd \
   && echo "clawops:x:10001:" >> /etc/group \
   && mkdir -p /data \
   && chown -R 10001:10001 /data
@@ -40,6 +47,7 @@ RUN echo "clawops:x:10001:10001:ClawOps:/tmp:/sbin/nologin" >> /etc/passwd \
 ENV NODE_ENV=production
 ENV PORT=4100
 ENV CLAWOPS_DATA_DIR=/data
+ENV CLAWOPS_CONNECTOR_ARCHIVE=/app/clawops-connector.tar.gz
 ENV HOME=/tmp
 
 USER clawops

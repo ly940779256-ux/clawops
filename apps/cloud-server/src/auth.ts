@@ -121,6 +121,13 @@ export class CloudAuth {
     return { user_id: row.user_id, username: row.username };
   }
 
+  isFirstUser(userId: string): boolean {
+    const row = this.db
+      .prepare("SELECT user_id FROM users ORDER BY created_ts ASC, rowid ASC LIMIT 1")
+      .get() as { user_id: string } | undefined;
+    return row?.user_id === userId;
+  }
+
   createSession(user: AuthUser): SessionRecord {
     const token = randomBytes(32).toString("base64url");
     const expires = this.now() + SESSION_TTL_SEC;

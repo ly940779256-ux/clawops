@@ -71,7 +71,7 @@
 | 真实故障接线 | 渠道、配置、技能、子 agent 四场景全部完成，见 [验收记录](验收记录-2026-12-04.md) |
 | 消息、Cron/队列、资源、升级、依赖五类扩展检测 | 已实现 `notified → recovered` |
 | 账号、实例接入与令牌鉴权 | 完成；浏览器会话 Cookie，边车按实例 Bearer 令牌，控制台按用户隔离 |
-| 回归测试与 CI | 后端/单元 56、控制台 18，共 74 个独立测试；真实故障驱动见 `tools/e2e` |
+| 回归测试与 CI | 后端/单元 57、控制台 18，共 75 个独立测试；真实故障驱动见 `tools/e2e` |
 
 **真实链路已经可演示**：用户登录 → 创建实例并领取一次性令牌 → 本机接入脚本
 配置插件 → 边车持令牌上线 → 控制台确认 → 边车修复。模拟器仍用于离线演示与
@@ -214,8 +214,10 @@ clawops/
 3. **生命周期独立。** 诊断、修复、快照、outbox 都需要在宿主死亡后继续工作。
 4. **线程不是进程。** `worker_threads` 同样随宿主退出，不能承担守护职责。
 
-插件首次启动时会检查边车健康，未运行时以 detached 子进程拉起并传入绝对入口、
-云端地址与实例 ID。崩溃后的持续看护与单实例锁仍属于后续加固。
+插件首次启动时会检查边车健康，未运行时以 detached 子进程拉起。正式接入使用
+`tools/onboard/sidecar-launcher.mjs`，由它通过随包分发的 `tsx` 启动 TypeScript
+边车；云端地址、Gateway 地址、实例 ID 与实例令牌都由插件配置传入。崩溃后的
+持续看护与单实例锁仍属于后续加固。
 
 ### 2.5 信任边界与数据流
 
@@ -653,8 +655,10 @@ diagnosing → recovered
 
 浏览器管理接口要求 `clawops_session` HttpOnly 会话 Cookie；边车事件、命令轮询、
 ack 与病例检索要求实例 Bearer 令牌。账号 API 为 `/api/auth/signup`、`/login`、
-`/logout`、`/me`，接入 API 为 `/api/onboarding/instances` 和
-`/api/instances/:id/token`。错误码增加 `401` 未认证；其余为 `400` 参数错误、
+`/logout`、`/me`，接入 API 为 `/api/onboarding/instances`、`/api/onboarding/unclaimed`、
+`/api/instances/:id/claim` 和 `/api/instances/:id/token`。公开的
+`GET /install.ps1` 返回引导安装脚本；`GET /api/agent/connector.tar.gz` 要求实例
+Bearer 令牌并下发版本匹配的接入包。错误码增加 `401` 未认证；其余为 `400` 参数错误、
 `404` 资源不存在、`409` 状态冲突。用户只能读取和确认自己实例产生的数据。
 
 | 方法 | 路径 | 说明 |
@@ -1443,7 +1447,9 @@ Pi 还读取 provider 自己的凭据环境变量，例如 `DEEPSEEK_API_KEY`。
   （draft/active/retired）。
 - **登录与账号**：注册、登录、退出；控制台 API 使用 HttpOnly 会话 Cookie。
 - **接入向导**：创建归属当前用户的实例，一次性展示实例令牌和本机接入命令；
-  支持重置令牌让旧凭据立即失效。
+  安装器与接入包由云平台按实例令牌下发，不依赖源码仓库；支持重置令牌让旧凭据立即失效。
+- **旧实例认领**：升级前没有所有者的实例在向导中列出，由首个账号作为工作空间
+  所有者认领；任务、事件、病例和审计保留，只重新签发实例令牌。
 - **实例管理**：渠道健康、边车状态、接入信息、确认页二维码。
 - **确认页**：大字号卡片，两个至少 56px 高的按钮，明确写“修复会在你的机器上执行”。
 
@@ -1586,7 +1592,7 @@ Remove-Item $keyFile
 ```text
 ghcr.io/ly940779256-ux/clawops/cloud-server:latest
 ghcr.io/ly940779256-ux/clawops/mock-server:latest
-manifest: sha256:eeea06d71de8a553f60bf87e11447a580d00e0e4de435e27c14b739cb96a4f6d
+manifest: sha256:915ba1ec28481373209de7bbc7981a7b4e28ad8f7942da45ab692e2df030b618
 ```
 
 ```bash
@@ -1971,4 +1977,6 @@ Gateway 已死，插件也死了，边车仍能收到卡片、回滚配置、重
 - 增加账号注册/登录、HttpOnly 会话、实例归属、一次性接入令牌与令牌轮换。
 - 云端按用户隔离实例、任务、事件、审计、病例和统计；边车请求必须携带实例 Bearer 令牌。
 - 增加控制台登录页、受保护路由和“接入 OpenClaw”向导，以及本机接入脚本 `tools/onboard/connect.ps1`。
-- 当前共有 56 个后端/单元测试与 18 个控制台测试（合计 74 个独立用例），并配置 GitHub Actions。
+- 接入脚本与运行依赖打包后由云端按实例令牌下发，用户无需克隆源码仓库。
+- 升级前实例可认领并保留全部历史，只需更新本地实例令牌。
+- 当前共有 57 个后端/单元测试与 18 个控制台测试（合计 75 个独立用例），并配置 GitHub Actions。

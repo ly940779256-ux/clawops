@@ -64,9 +64,14 @@ if ($LASTEXITCODE -ne 0) {
   if ($LASTEXITCODE -ne 0) { throw "Companion plugin installation failed" }
 }
 
+$sidecarEntry = Join-Path $repoRoot "apps\sidecar\standalone.mjs"
+if (-not (Test-Path -LiteralPath $sidecarEntry)) {
+  & node (Join-Path $repoRoot "tools\onboard\build-sidecar.mjs")
+  if ($LASTEXITCODE -ne 0) { throw "Sidecar bundle build failed" }
+}
 $pluginConfig = @{
   sidecarUrl = $SidecarUrl
-  sidecarEntry = (Join-Path $repoRoot "apps\sidecar\src\index.ts")
+  sidecarEntry = $sidecarEntry
   cloudUrl = $CloudUrl
   gatewayUrl = "http://127.0.0.1:$Port"
   instanceId = $InstanceId

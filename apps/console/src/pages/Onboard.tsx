@@ -18,6 +18,11 @@ export function OnboardPage() {
     () => api.instances(),
     { intervalMs: 5000 },
   );
+  const {
+    data: unclaimed,
+    error: unclaimedError,
+    refresh: refreshUnclaimed,
+  } = usePolling(() => api.unclaimedInstances(), { intervalMs: 5000 });
   const [name, setName] = useState("");
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
@@ -62,6 +67,28 @@ export function OnboardPage() {
     } catch (caught) {
       setCreateError(
         caught instanceof Error ? caught.message : "令牌重置失败，请重试",
+      );
+    }
+  };
+
+  const claim = async (instanceId: string) => {
+    if (
+      !window.confirm(
+        "认领后历史实例、任务和病例会归入当前账号，并生成新的接入令牌。继续吗？",
+      )
+    ) {
+      return;
+    }
+    setCreateError(null);
+    try {
+      const next = await api.claimInstance(instanceId);
+      setResult(next);
+      setCopied(false);
+      refresh();
+      refreshUnclaimed();
+    } catch (caught) {
+      setCreateError(
+        caught instanceof Error ? caught.message : "旧实例认领失败，请重试",
       );
     }
   };
@@ -158,7 +185,9 @@ export function OnboardPage() {
 
               <div className="mt-3 space-y-1 text-xs leading-5 text-amber-200">
                 <div>令牌只显示这一次。丢失后请在下方实例列表中重置。</div>
-                <div>当前接入脚本需在 ClawOps 仓库根目录执行。</div>
+                <div>
+                  安装器由云平台直接下发，本机只需已安装 OpenClaw 与 Node.js。
+                </div>
               </div>
             </div>
           ) : null}
@@ -190,6 +219,48 @@ export function OnboardPage() {
           </div>
         </Card>
       </div>
+
+      {unclaimed && unclaimed.length > 0 ? (
+        <div className="mt-6">
+          <div className="mb-3">
+            <h2 className="text-base font-semibold text-white">待认领的旧实例</h2>
+            <p className="mt-1 text-sm text-slate-400">
+              升级前创建的实例仍保留任务与病例。认领后只需在本机重新执行一次接入命令，
+              无需重建实例或丢失历史。
+            </p>
+          </div>
+          {unclaimedError ? (
+            <ErrorNotice
+              message={unclaimedError}
+              onRetry={refreshUnclaimed}
+            />
+          ) : null}
+          <div className="space-y-3">
+            {unclaimed.map((instance) => (
+              <Card key={instance.instance_id}>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="break-all font-mono text-sm text-white">
+                      {instance.instance_id}
+                    </div>
+                    <div className="mt-1 text-xs text-slate-400">
+                      最后心跳 {formatTime(instance.last_heartbeat_ts)} · 待处理{" "}
+                      {instance.pending_tasks}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void claim(instance.instance_id)}
+                    className={`min-h-11 rounded-lg bg-accent px-4 text-sm font-semibold text-ink transition hover:brightness-110 ${FOCUS}`}
+                  >
+                    认领并生成接入命令
+                  </button>
+                </div>
+              </Card>
+            ))}
+          </div>
+        </div>
+      ) : null}
 
       <div className="mt-6">
         <div className="mb-3 flex items-center justify-between gap-3">

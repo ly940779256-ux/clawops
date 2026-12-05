@@ -24,7 +24,7 @@
   </a>
   <img alt="OpenClaw 2026.12.1" src="https://img.shields.io/badge/OpenClaw-2026.12.1-FF7A45?style=flat-square">
   <img alt="Node.js 22.19+" src="https://img.shields.io/badge/Node.js-%E2%89%A522.19-339933?style=flat-square&logo=nodedotjs&logoColor=white">
-  <img alt="74 tests passing" src="https://img.shields.io/badge/tests-74%2F74-2EA44F?style=flat-square">
+  <img alt="75 tests passing" src="https://img.shields.io/badge/tests-75%2F75-2EA44F?style=flat-square">
   <img alt="Contract v2" src="https://img.shields.io/badge/contract-v2-071421?style=flat-square">
   <img alt="Local-first" src="https://img.shields.io/badge/design-local--first-0B6E99?style=flat-square">
 </p>
@@ -135,16 +135,17 @@ npm run dev:console
 
 1. 登录后进入 **接入**，填写实例名称并创建接入身份。
 2. 页面会显示一条只展示一次的接入命令，其中包含实例 ID 和接入令牌。
-3. 在运行 OpenClaw 的电脑上，从 ClawOps 仓库根目录执行这条命令。
+3. 在运行 OpenClaw 的电脑上执行这条命令，按提示输入页面上的实例 ID 和接入令牌。安装器会从云平台下载。
 4. 执行 `openclaw gateway restart`。插件加载后会自动拉起边车，实例通常在 15 秒内变为在线。
 
 接入脚本默认探测 `127.0.0.1:18789`。Gateway 使用其他端口时，在命令末尾追加 `-GatewayPort <端口>`。
 
 > [!IMPORTANT]
 > 接入令牌只显示一次，丢失后可在“接入”页面重置。重置会立即使旧令牌失效。
-> 当前接入脚本随源码仓库分发；独立安装包仍在产品化路线中。
+> 安装器由云平台按实例令牌直接下发，用户无需克隆源码仓库。
 >
-> 从旧版本升级时，未绑定账号的历史实例不会自动出现在任何用户下，也不再接受无令牌边车上报；请创建新接入并在原机器重新执行接入命令。
+> 从旧版本升级时，未绑定账号的历史实例可由首个账号在“接入”页面认领，任务与病例
+> 会保留；在本机重新执行一次接入命令即可更新实例令牌，无需重建实例。
 
 | 服务 | 地址 |
 |---|---|
@@ -184,7 +185,7 @@ ghcr.io/ly940779256-ux/clawops/mock-server:latest
 当前 manifest digest：
 
 ```text
-sha256:eeea06d71de8a553f60bf87e11447a580d00e0e4de435e27c14b739cb96a4f6d
+sha256:915ba1ec28481373209de7bbc7981a7b4e28ad8f7942da45ab692e2df030b618
 ```
 
 Docker 只覆盖云端与模拟器，边车必须运行在用户机器上。
@@ -207,7 +208,7 @@ Docker 只覆盖云端与模拟器，边车必须运行在用户机器上。
 
 ```bash
 npm run typecheck   # 六个 workspace
-npm test            # 74 个独立测试
+npm test            # 75 个独立测试
 npm run build       # 控制台生产构建
 npm audit           # 依赖审计
 ```
@@ -230,7 +231,7 @@ npm audit           # 依赖审计
 | 状态 | 内容 |
 |---|---|
 | **已完成** | 账号登录、实例接入向导、一次性令牌、按用户隔离、真实修复闭环、响应式控制台、测试与私有镜像 |
-| **后续加固** | 边车独立安装包、TLS/SSO/限流、持续看护与单实例锁、静态部署 SPA fallback |
+| **后续加固** | 安装器代码签名与自动升级、TLS/SSO/限流、持续看护与单实例锁、静态部署 SPA fallback |
 | **已知边界** | 渠道凭据真正过期时需用户重新授权；部分升级链路仍需非 host-managed 环境验收 |
 
 ## 参与贡献

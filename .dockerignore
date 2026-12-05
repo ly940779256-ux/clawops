@@ -14,3 +14,5 @@ tools/env/runtime
 *.db
 *.db-shm
 *.db-wal
+clawops-connector*.tar.gz
+apps/sidecar/standalone.mjs

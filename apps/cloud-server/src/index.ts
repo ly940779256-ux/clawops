@@ -1,7 +1,9 @@
+import { createReadStream, statSync } from "node:fs";
 import { serve } from "@hono/node-server";
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import { stream } from "hono/streaming";
 import {
   RULE_STAGES,
   validateUplinkEvent,
@@ -19,6 +21,7 @@ import {
   validateCredentials,
   type AuthUser,
 } from "./auth.ts";
+import { ensureConnectorArchive, installerScript } from "./connector.ts";
 import { db } from "./db.ts";
 import { CloudStore } from "./store.ts";
 
@@ -62,6 +65,7 @@ function isMachinePath(path: string): boolean {
     path === "/api/events" ||
     path === "/api/commands/pending" ||
     path === "/api/cases/similar" ||
+    path === "/api/agent/connector.tar.gz" ||
     /^\/api\/commands\/[^/]+\/ack$/.test(path)
   );
 }
@@ -114,13 +118,8 @@ function machineAuthorized(
   return Boolean(token && store.authenticateInstance(instanceId, hashToken(token)));
 }
 
-function setupCommand(instanceId: string, token: string): string {
-  return [
-    "powershell -ExecutionPolicy Bypass -File .\\tools\\onboard\\connect.ps1",
-    `-CloudUrl "${cloudUrl}"`,
-    `-InstanceId "${instanceId}"`,
-    `-InstanceToken "${token}"`,
-  ].join(" ");
+function setupCommand(): string {
+  return `powershell -ExecutionPolicy Bypass -Command "irm '${cloudUrl}/install.ps1' | iex"`;
 }
 
 function boundedLimit(raw: string | undefined, fallback: number): number {
@@ -165,6 +164,39 @@ app.get("/health", (c) => {
 app.get("/api/meta", (c) =>
   c.json({ cloud_url: cloudUrl, signup_enabled: !signupDisabled }),
 );
+
+app.get("/install.ps1", (c) => {
+  c.header("cache-control", "no-store");
+  c.header("x-content-type-options", "nosniff");
+  c.header("referrer-policy", "no-referrer");
+  return c.text(installerScript(cloudUrl));
+});
+
+app.get("/api/agent/connector.tar.gz", (c) => {
+  const instanceId = c.req.query("instance_id");
+  if (!instanceId) return c.json({ error: "instance_id is required" }, 400);
+  if (!machineAuthorized(c, instanceId)) {
+    return c.json({ error: "invalid instance token" }, 401);
+  }
+  const bundle = ensureConnectorArchive();
+  if (!bundle.ok) {
+    return c.json({ error: bundle.error ?? "connector bundle unavailable" }, 503);
+  }
+  const size = statSync(bundle.path).size;
+  c.header("content-type", "application/gzip");
+  c.header("content-length", String(size));
+  c.header(
+    "content-disposition",
+    'attachment; filename="clawops-connector.tar.gz"',
+  );
+  c.header("cache-control", "no-store");
+  return stream(c, async (output) => {
+    const reader = createReadStream(bundle.path);
+    for await (const chunk of reader) {
+      await output.write(chunk as Uint8Array);
+    }
+  });
+});
 
 app.post("/api/auth/signup", async (c) => {
   if (signupDisabled) return c.json({ error: "signup is disabled" }, 403);
@@ -217,6 +249,41 @@ app.get("/api/onboarding/instances", (c) => {
   return c.json(store.listInstances(user.user_id));
 });
 
+app.get("/api/onboarding/unclaimed", (c) => {
+  const user = c.get("user");
+  return c.json(
+    auth.isFirstUser(user.user_id) ? store.listUnclaimedInstances() : [],
+  );
+});
+
+app.post("/api/instances/:id/claim", (c) => {
+  const user = c.get("user");
+  if (!auth.isFirstUser(user.user_id)) {
+    return c.json({ error: "only the workspace owner can claim legacy instances" }, 403);
+  }
+  const instanceId = c.req.param("id");
+  const legacy = store
+    .listUnclaimedInstances()
+    .find(
+      (entry) =>
+        (entry as { instance_id?: unknown }).instance_id === instanceId,
+    ) as { display_name?: string; created_ts?: number } | undefined;
+  if (!legacy) return c.json({ error: "instance not found or already claimed" }, 404);
+  const token = newInstanceToken();
+  if (!store.claimInstance(instanceId, user.user_id, hashToken(token))) {
+    return c.json({ error: "instance not found or already claimed" }, 409);
+  }
+  return c.json({
+    instance: {
+      instance_id: instanceId,
+      display_name: legacy.display_name || instanceId,
+      created_ts: legacy.created_ts ?? 0,
+    },
+    instance_token: token,
+    setup_command: setupCommand(),
+  });
+});
+
 app.post("/api/onboarding/instances", async (c) => {
   const user = c.get("user");
   let body: unknown;
@@ -237,7 +304,7 @@ app.post("/api/onboarding/instances", async (c) => {
   return c.json({
     instance,
     instance_token: token,
-    setup_command: setupCommand(instance.instance_id, token),
+    setup_command: setupCommand(),
   });
 });
 
@@ -254,7 +321,7 @@ app.post("/api/instances/:id/token", (c) => {
   return c.json({
     instance_id: instanceId,
     instance_token: token,
-    setup_command: setupCommand(instanceId, token),
+    setup_command: setupCommand(),
   });
 });
 

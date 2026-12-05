@@ -1,6 +1,8 @@
 node_modules/
 dist/
 *.log
+clawops-connector*.tar.gz
+apps/sidecar/standalone.mjs
 .env
 .env.*
 !.env.example

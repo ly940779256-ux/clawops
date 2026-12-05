@@ -161,7 +161,11 @@ export function walBytes(root: string): number {
 }
 
 export class SystemProbe {
-  constructor(private readonly config: SidecarConfig) {}
+  private readonly config: SidecarConfig;
+
+  constructor(config: SidecarConfig) {
+    this.config = config;
+  }
 
   private async cli(args: string[], timeoutMs = 15_000): Promise<CliResult | null> {
     try {

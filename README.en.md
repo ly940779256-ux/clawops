@@ -24,7 +24,7 @@
   </a>
   <img alt="OpenClaw 2026.12.1" src="https://img.shields.io/badge/OpenClaw-2026.12.1-FF7A45?style=flat-square">
   <img alt="Node.js 22.19+" src="https://img.shields.io/badge/Node.js-%E2%89%A522.19-339933?style=flat-square&logo=nodedotjs&logoColor=white">
-  <img alt="74 tests passing" src="https://img.shields.io/badge/tests-74%2F74-2EA44F?style=flat-square">
+  <img alt="75 tests passing" src="https://img.shields.io/badge/tests-75%2F75-2EA44F?style=flat-square">
   <img alt="Contract v2" src="https://img.shields.io/badge/contract-v2-071421?style=flat-square">
   <img alt="Local-first" src="https://img.shields.io/badge/design-local--first-0B6E99?style=flat-square">
 </p>
@@ -136,16 +136,16 @@ Open <http://127.0.0.1:5173> and create an account on first use.
 
 1. Sign in, open **Onboard**, and create an instance.
 2. The console displays a setup command containing a one-time instance token.
-3. On the OpenClaw machine, run that command from the ClawOps repository root.
+3. Run the command on the OpenClaw machine and enter the instance ID and token shown in the console. The connector is downloaded directly from the cloud.
 4. Run `openclaw gateway restart`. The plugin starts the sidecar and the instance normally becomes online within 15 seconds.
 
 The connector probes `127.0.0.1:18789` by default. Add `-GatewayPort <port>` to the command if the Gateway uses a different port.
 
 > [!IMPORTANT]
 > The instance token is shown once. Rotate it from the Onboard page if lost; rotation invalidates the old token immediately.
-> The current connector is distributed with the source repository. A standalone installer remains on the roadmap.
+> The cloud serves the connector directly after authenticating the instance token; users do not need the source repository.
 >
-> When upgrading from the legacy schema, instances without an owner are not assigned automatically and unpaired sidecars are rejected. Create a new onboarding instance and run the connector on the original machine.
+> Legacy instances can be claimed by the first account from the Onboard page without losing tasks or cases. Run the connector once on the original machine to install the new instance token.
 
 | Service | URL |
 |---|---|
@@ -178,7 +178,7 @@ docker compose up -d
 ```text
 ghcr.io/ly940779256-ux/clawops/cloud-server:latest
 ghcr.io/ly940779256-ux/clawops/mock-server:latest
-sha256:eeea06d71de8a553f60bf87e11447a580d00e0e4de435e27c14b739cb96a4f6d
+sha256:915ba1ec28481373209de7bbc7981a7b4e28ad8f7942da45ab692e2df030b618
 ```
 
 Docker covers the cloud service and simulator only. The sidecar always runs on the user's machine.
@@ -201,7 +201,7 @@ Five additional monitors were validated against real breakage and recovery in th
 
 ```bash
 npm run typecheck   # six workspaces
-npm test            # 74 independent tests
+npm test            # 75 independent tests
 npm run build       # production console build
 npm audit           # dependency audit
 ```
@@ -224,7 +224,7 @@ npm audit           # dependency audit
 | Status | Scope |
 |---|---|
 | **Complete** | Account login, onboarding wizard, one-time tokens, per-user isolation, real repair loops, responsive console, tests, private images |
-| **Next hardening** | Standalone sidecar installer, TLS/SSO/rate limiting, continuous supervision and single-instance lock, static-hosting SPA fallback |
+| **Next hardening** | Signed installer and auto-update, TLS/SSO/rate limiting, continuous supervision and single-instance lock, static-hosting SPA fallback |
 | **Known boundaries** | A genuinely expired channel credential requires user reauthorization; some upgrade paths still need non-host-managed acceptance |
 
 ## Contributing

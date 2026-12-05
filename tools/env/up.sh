@@ -61,6 +61,12 @@ if [[ ! -f "$CONFIG_PATH" ]]; then
     --workspace "$WORKSPACE_DIR"
 fi
 
+SIDECAR_ENTRY="$REPO_ROOT/apps/sidecar/standalone.mjs"
+if [[ ! -f "$SIDECAR_ENTRY" ]]; then
+  echo "[clawops] 构建边车 bundle ..."
+  node "$REPO_ROOT/tools/onboard/build-sidecar.mjs"
+fi
+
 if ! openclaw plugins inspect clawops-agent --json >/dev/null 2>&1; then
   echo "[clawops] 挂载伴侣插件 ..."
   openclaw plugins install --link "$PLUGIN_DIR" --force --accept-capabilities
@@ -70,7 +76,7 @@ TOKEN_FIELD=""
 if [[ -n "$INSTANCE_TOKEN" ]]; then
   TOKEN_FIELD=",\"instanceToken\":\"$INSTANCE_TOKEN\""
 fi
-printf '%s' "{\"plugins\":{\"entries\":{\"clawops-agent\":{\"enabled\":true,\"config\":{\"sidecarUrl\":\"$SIDECAR_URL\",\"sidecarEntry\":\"$REPO_ROOT/apps/sidecar/src/index.ts\",\"cloudUrl\":\"$CLOUD_URL\",\"gatewayUrl\":\"http://127.0.0.1:$PORT\",\"instanceId\":\"$INSTANCE_ID\"$TOKEN_FIELD,\"reportEnabled\":true},\"hooks\":{\"allowConversationAccess\":true}}}}}" |
+printf '%s' "{\"plugins\":{\"entries\":{\"clawops-agent\":{\"enabled\":true,\"config\":{\"sidecarUrl\":\"$SIDECAR_URL\",\"sidecarEntry\":\"$SIDECAR_ENTRY\",\"cloudUrl\":\"$CLOUD_URL\",\"gatewayUrl\":\"http://127.0.0.1:$PORT\",\"instanceId\":\"$INSTANCE_ID\"$TOKEN_FIELD,\"reportEnabled\":true},\"hooks\":{\"allowConversationAccess\":true}}}}}" |
   openclaw config patch --stdin
 
 openclaw plugins inspect clawops-agent --runtime --json >/dev/null

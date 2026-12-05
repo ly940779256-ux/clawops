@@ -38,6 +38,16 @@ export interface OnboardingResult {
   setup_command: string;
 }
 
+export interface UnclaimedInstance {
+  instance_id: string;
+  display_name: string;
+  status: string;
+  last_heartbeat_ts: number | null;
+  created_ts: number;
+  channels: { name: string; ok: boolean }[];
+  pending_tasks: number;
+}
+
 export class ApiError extends Error {
   constructor(
     public readonly status: number,
@@ -61,6 +71,8 @@ const SERVER_ERROR_MESSAGES: Record<string, string> = {
   "username is already registered": "该用户名已被注册",
   "invalid instance token": "实例接入令牌无效",
   "signup is disabled": "当前未开放注册",
+  "only the workspace owner can claim legacy instances":
+    "只有工作空间所有者可以认领旧实例",
 };
 
 function friendlyError(status: number, message: string | undefined): string {
@@ -149,6 +161,13 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ name }),
     })) as OnboardingResult,
+  unclaimedInstances: async (): Promise<UnclaimedInstance[]> =>
+    (await request<unknown>("/api/onboarding/unclaimed")) as UnclaimedInstance[],
+  claimInstance: async (instanceId: string): Promise<OnboardingResult> =>
+    (await request<unknown>(
+      `/api/instances/${encodeURIComponent(instanceId)}/claim`,
+      { method: "POST" },
+    )) as OnboardingResult,
   rotateInstanceToken: async (instanceId: string): Promise<OnboardingResult> =>
     (await request<unknown>(
       `/api/instances/${encodeURIComponent(instanceId)}/token`,

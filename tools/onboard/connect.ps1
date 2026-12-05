@@ -12,7 +12,12 @@ param(
 
 $ErrorActionPreference = "Stop"
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
-$sidecarEntry = Join-Path $repoRoot "apps\sidecar\src\index.ts"
+$sidecarEntry = Join-Path $repoRoot "apps\sidecar\standalone.mjs"
+if (-not (Test-Path -LiteralPath $sidecarEntry)) {
+  Write-Host "[clawops] Building the sidecar bundle ..."
+  & node (Join-Path $repoRoot "tools\onboard\build-sidecar.mjs")
+  if ($LASTEXITCODE -ne 0) { throw "Sidecar bundle build failed" }
+}
 $pluginDir = Join-Path $repoRoot "apps\agent-plugin"
 $expectedVersion = "2026.12.1"
 
@@ -30,12 +35,15 @@ if ($version -notmatch [Regex]::Escape($expectedVersion)) {
   throw "ClawOps requires OpenClaw $expectedVersion; found: $($version.Trim())"
 }
 if (-not (Test-Path -LiteralPath $sidecarEntry)) {
-  throw "ClawOps sidecar entry not found: $sidecarEntry"
+  throw "Sidecar bundle is missing."
 }
-if (-not (Test-Path -LiteralPath (Join-Path $repoRoot "node_modules\tsx"))) {
-  throw "Dependencies are missing. Run 'npm install' in $repoRoot first."
+if (-not (Test-Path -LiteralPath (Join-Path $repoRoot "node_modules\@earendil-works\pi-ai"))) {
+  throw "Connector runtime dependencies are missing or incomplete."
 }
 
+if (-not $InstanceToken) {
+  $InstanceToken = $env:CLAWOPS_INSTANCE_TOKEN
+}
 if (-not $InstanceToken) {
   $secure = Read-Host "Paste the one-time instance token" -AsSecureString
   $InstanceToken = [Net.NetworkCredential]::new("", $secure).Password

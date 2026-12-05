@@ -15,7 +15,9 @@
     "dev:sidecar": "npm run dev -w @clawops/sidecar",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test -w @clawops/console && tsx --test",
-    "build": "npm run build --workspaces --if-present"
+    "build": "npm run build --workspaces --if-present",
+    "build:sidecar": "node tools/onboard/build-sidecar.mjs",
+    "build:connector": "node tools/onboard/build-bundle.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",
