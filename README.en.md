@@ -158,9 +158,10 @@ Open <http://127.0.0.1:5173> and create an account on first use. Switch between 
 npm run dev:mock
 .\tools\env\up.ps1 -Reset -CloudUrl http://127.0.0.1:4200
 .\tools\env\inject.ps1 1
+.\tools\env\inject.ps1 5 -Local   # stop the real local Gateway
 ```
 
-Use scenarios `1–4`. Keep the real cloud on `4100` and the simulator on `4200`; never mix their state.
+Scenarios are numbered `1–5`. Scenarios 1–4 and scenario 5 without `-Local` drive the simulator only; `-Local` makes scenario 5 stop the real local Gateway. Keep the real cloud on `4100` and the simulator on `4200`; never mix their state.
 </details>
 
 <details>

@@ -128,7 +128,7 @@ export function templateCard(signature: FaultSignature): DiagnosisCard {
 }
 
 export interface DemoScenarioDefinition {
-  id: "1" | "2" | "3" | "4";
+  id: "1" | "2" | "3" | "4" | "5";
   title: string;
   fault: Omit<
     FaultEvent,
@@ -164,6 +164,13 @@ const subagentSignature: FaultSignature = {
   kind: "subagent",
   subject: "sub-demo-stuck",
   detail: "子任务长时间无产出但持续消耗 token",
+};
+
+const gatewayDownSignature: FaultSignature = {
+  fingerprint: fingerprintFor("gateway_down", "gateway", "process exit"),
+  kind: "gateway_down",
+  subject: "gateway",
+  detail: "Gateway 进程已退出且没有自动拉起",
 };
 
 export const DEMO_SCENARIOS: Record<
@@ -262,6 +269,29 @@ export const DEMO_SCENARIOS: Record<
       { name: "额度停止消耗", detail: "tokens 增量归零" },
     ],
   },
+  "5": {
+    id: "5",
+    title: "整个龙虾挂掉",
+    fault: {
+      type: "fault",
+      severity: "critical",
+      signature: gatewayDownSignature,
+      payload: {
+        evidence: [
+          "Gateway /healthz 连续 2 次无响应",
+          "gateway 端口已无监听进程",
+        ],
+        occurrences: 2,
+        window_sec: 30,
+        attributes: { port: 18789 },
+      },
+    },
+    repairDetail: "已回滚到最近一次可用配置并重启 Gateway",
+    verification: [
+      { name: "Gateway 健康", detail: "/healthz 返回 200" },
+      { name: "插件连接", detail: "clawops-agent 已重新接入" },
+    ],
+  },
 };
 
 export const HISTORY_SIGNATURES = {
@@ -269,4 +299,5 @@ export const HISTORY_SIGNATURES = {
   config: configSignature,
   skillLoop: skillLoopSignature,
   subagent: subagentSignature,
+  gatewayDown: gatewayDownSignature,
 } as const;

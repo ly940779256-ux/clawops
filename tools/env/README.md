@@ -55,9 +55,9 @@ npm run dev:mock
 ```
 
 The mock server listens on `4200`. The same sidecar command channel, case
-library and rule distillation are available offline. The four `inject.ps1`
-scenarios are simulated, not real OpenClaw faults. For real fault drills use
-`tools/e2e`.
+library and rule distillation are available offline. Scenarios 1–4 and the
+default scenario 5 are simulated, not real OpenClaw faults. For real fault
+drills use `tools/e2e` or scenario 5 with `-Local`.
 
 ## Reset
 
@@ -72,12 +72,19 @@ Fault switches:
 .\tools\env\inject.ps1 2
 .\tools\env\inject.ps1 3
 .\tools\env\inject.ps1 4
+.\tools\env\inject.ps1 5            # simulated gateway_down
+.\tools\env\inject.ps1 5 -Local     # stop the real local Gateway
 ```
 
 ```bash
 ./tools/env/inject.sh 1
+./tools/env/inject.sh 5 --local
 ```
 
-These switches only drive the full simulator state machine. They do not mutate
-the real OpenClaw process. Real fault wiring and confirmation are exercised by
-`tools/e2e/run.mjs`.
+Scenarios 1–4 and the default scenario 5 only drive the full simulator state
+machine. Scenario 5 with `-Local` / `--local` stops the real local Gateway
+without modifying its config, so the sidecar reports `gateway_down`. The local
+mode is Windows/PowerShell only: it also restarts the sidecar outside the
+Gateway Windows Job so the sidecar survives the stop. Restore the Gateway with
+`openclaw gateway start` or by confirming the repair card. Real fault wiring for
+the other scenarios is exercised by `tools/e2e/run.mjs`.

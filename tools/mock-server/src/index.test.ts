@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DEMO_SCENARIOS } from "@clawops/contract";
+import { DEMO_SCENARIOS, templateCard } from "@clawops/contract";
 
 process.env.CLAWOPS_DIAGNOSE_LEASE_SEC = "1";
 process.env.CLAWOPS_REPAIR_LEASE_SEC = "1";
@@ -244,6 +244,17 @@ test("scenario 3 verification uses the sidecar skill config namespace", () => {
     (entry) => entry.name === "技能已禁用",
   );
   assert.equal(check?.detail, "skills.entries.daily-report.enabled=false");
+});
+
+test("scenario 5 reports a gateway_down fault with the rollback runbook", () => {
+  const scenario = DEMO_SCENARIOS["5"];
+  assert.equal(scenario.fault.signature.kind, "gateway_down");
+  assert.equal(
+    scenario.fault.signature.fingerprint,
+    "gateway_down:gateway:process-exit",
+  );
+  assert.equal(scenario.fault.severity, "critical");
+  assert.equal(templateCard(scenario.fault.signature).action, "rollback_config");
 });
 
 test("invalid usage data is rejected without reaching the usage handler", async () => {

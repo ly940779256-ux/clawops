@@ -6,9 +6,9 @@ SERVICE="${2:-openclaw}"
 COMPOSE_FILE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/compose.yml"
 
 case "$SCENARIO" in
-  1|2|3|4) ;;
+  1|2|3|4|5) ;;
   *)
-    echo "Usage: ./inject.sh.host <1|2|3|4> [service]" >&2
+    echo "Usage: ./inject-host.sh <1|2|3|4|5> [service]" >&2
     exit 1
     ;;
 esac

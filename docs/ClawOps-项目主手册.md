@@ -1736,6 +1736,7 @@ npm run dev:mock                  # 模拟器 4200
 npm run dev:sidecar               # 边车 18791
 .\tools\env\up.ps1 -Reset         # 隔离龙虾 18790 + 自动边车
 .\tools\env\inject.ps1 1          # 注入模拟场景
+.\tools\env\inject.ps1 5 -Local   # 停掉本机真实 Gateway（场景 5）
 node tools/e2e/run.mjs all --cloud-url http://127.0.0.1:4100 --require-cloud
 docker compose up -d              # 云端兜底 4100 + 模拟器 4200
 ```
@@ -1744,7 +1745,7 @@ docker compose up -d              # 云端兜底 4100 + 模拟器 4200
 
 | # | 用例 | 步骤 | 期望 |
 |---|---|---|---|
-| 1 | 四场景闭环 | `POST /demo/play?scenario=1..4` → 等 1.8s → confirm → 等 2s | 状态 `succeeded`；审计含 detect/diagnose/confirm/execute/result/case |
+| 1 | 五场景闭环 | `POST /demo/play?scenario=1..5` → 等 1.8s → confirm → 等 2s | 状态 `succeeded`；审计含 detect/diagnose/confirm/execute/result/case |
 | 2 | 诊断证据 | 场景 1 后查 `/api/tasks/:id` | `evidence.sample_size=37`，`success_rate≈0.919`，`confidence=high` |
 | 3 | 命令通道 | 造新指纹 → 轮询 → 带实例 ID ack → 诊断 → 确认 → 轮询 → ack | 两次 ack 均 200；同一租约内 `command_id` 不变；修复命令只在 `executing` 出现 |
 | 4 | ack 边界 | 重复 ack、错误实例、错误命令 ID、过期租约 | 分别返回 `409`、`400`、`409`、`409` |

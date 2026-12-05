@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
   [Parameter(Mandatory = $true, Position = 0)]
-  [ValidateSet("1", "2", "3", "4")]
+  [ValidateSet("1", "2", "3", "4", "5")]
   [string]$Scenario,
   [string]$Service = "openclaw"
 )

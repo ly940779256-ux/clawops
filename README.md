@@ -158,9 +158,10 @@ npm run dev:console
 npm run dev:mock
 .\tools\env\up.ps1 -Reset -CloudUrl http://127.0.0.1:4200
 .\tools\env\inject.ps1 1
+.\tools\env\inject.ps1 5 -Local   # 停掉本机真实 Gateway
 ```
 
-模拟场景编号为 `1–4`。真实链路固定使用 `4100`，离线演示使用 `4200`，不要混用两套状态。
+模拟场景编号为 `1–5`。场景 1–4 和默认的场景 5 只驱动模拟器；场景 5 加 `-Local` 才会停掉本机真实 Gateway。真实链路固定使用 `4100`，离线演示使用 `4200`，不要混用两套状态。
 </details>
 
 <details>

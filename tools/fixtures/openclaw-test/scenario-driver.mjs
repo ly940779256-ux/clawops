@@ -92,6 +92,29 @@ const scenarios = {
       action_params: { subagent_id: "sub-openclaw-test" },
     },
   },
+  "5": {
+    signature: {
+      fingerprint: "gateway_down:gateway:process-exit",
+      kind: "gateway_down",
+      subject: "gateway",
+      detail: "Gateway 进程已退出且没有自动拉起",
+    },
+    severity: "critical",
+    evidence: [
+      "Gateway /healthz 连续 2 次无响应",
+      "gateway 端口已无监听进程",
+    ],
+    attributes: { port: 18789 },
+    card: {
+      title: "龙虾的后台进程失联了",
+      reason: "Gateway 进程已退出且没有自动拉起",
+      impact: "龙虾完全无法工作",
+      suggestion: "由边车重启到最近可用的配置",
+      risk: "medium",
+      action: "rollback_config",
+      action_params: {},
+    },
+  },
 };
 
 const current = scenarios[scenario];

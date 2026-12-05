@@ -79,6 +79,7 @@ The normal Gateway is exposed at `http://127.0.0.1:18800/healthz`.
 | `2` | Back up config, write invalid JSON, stop Gateway | Gateway exits with a real config error |
 | `3` | Create a test marker and submit a deterministic tool-loop event | Gateway remains normal; UI fixture receives tool-loop |
 | `4` | Create a test marker and submit a deterministic stuck-subagent event | Gateway remains normal; UI fixture receives subagent warning |
+| `5` | Stop the Gateway process, leaving its config untouched | Gateway is down; the driver reports `gateway_down` |
 
 For all scenarios the test-only driver sends the `fault` event with its
 signature, acknowledges the `diagnose` command, publishes a template card, then
@@ -87,9 +88,9 @@ reports the result with a verification block.
 
 Scenarios 3 and 4 are deterministic UI fixtures, not evidence that a real model
 produced those failures. Scenarios 1 and 2 produce real OpenClaw configuration
-faults. The fixture driver still reports its own predetermined result; it is not
-evidence that the production plugin, sidecar runbooks, or cloud detection completed
-a real repair.
+faults, and scenario 5 really stops the Gateway with a valid config. The fixture
+driver still reports its own predetermined result; it is not evidence that the
+production plugin, sidecar runbooks, or cloud detection completed a real repair.
 
 View injected activity:
 

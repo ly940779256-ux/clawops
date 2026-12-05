@@ -11,8 +11,9 @@ case "$SCENARIO" in
   2) INSTANCE_ID="openclaw-test-config" ;;
   3) INSTANCE_ID="openclaw-test-tool-loop" ;;
   4) INSTANCE_ID="openclaw-test-subagent" ;;
+  5) INSTANCE_ID="openclaw-test-gateway-down" ;;
   *)
-    echo "Usage: inject.sh <1|2|3|4>" >&2
+    echo "Usage: inject.sh <1|2|3|4|5>" >&2
     exit 1
     ;;
 esac
@@ -33,6 +34,9 @@ case "$SCENARIO" in
     ;;
   3|4)
     printf '%s\n' "$SCENARIO" > "/tmp/clawops-fault-scenario-$SCENARIO"
+    ;;
+  5)
+    pkill -f '[o]penclaw gateway run' || true
     ;;
 esac
 

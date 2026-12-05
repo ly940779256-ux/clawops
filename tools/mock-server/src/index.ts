@@ -863,6 +863,7 @@ function seed(): void {
   seedHistoricalCases(HISTORY_SIGNATURES.config, 9, 8, 26);
   seedHistoricalCases(HISTORY_SIGNATURES.skillLoop, 6, 5, 21);
   seedHistoricalCases(HISTORY_SIGNATURES.subagent, 4, 4, 18);
+  seedHistoricalCases(HISTORY_SIGNATURES.gatewayDown, 5, 5, 14);
 
   seedRule(
     "channel",
@@ -892,7 +893,13 @@ function seed(): void {
     4,
     1,
   );
-  seedRule("gateway_down", null, "rollback_config", 0, null);
+  seedRule(
+    "gateway_down",
+    HISTORY_SIGNATURES.gatewayDown.fingerprint,
+    "rollback_config",
+    5,
+    1,
+  );
 }
 
 /* ---------- 演示：模拟边车一侧 ---------- */
@@ -1479,7 +1486,7 @@ app.post("/demo/play", (c) => {
     | keyof typeof DEMO_SCENARIOS
     | undefined;
   if (!scenarioId || !(scenarioId in DEMO_SCENARIOS)) {
-    return c.json({ error: "scenario must be 1, 2, 3 or 4" }, 400);
+    return c.json({ error: "scenario must be 1, 2, 3, 4 or 5" }, 400);
   }
   const definition = DEMO_SCENARIOS[scenarioId];
   const event = {
