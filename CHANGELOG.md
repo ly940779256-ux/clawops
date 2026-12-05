@@ -3,6 +3,22 @@
 All notable changes to ClawOps are recorded here. The project follows semantic
 versioning; pre-1.0 releases may change contracts between minor versions.
 
+## [Unreleased]
+
+### Added
+
+- One-click Windows onboarding: the Onboard page downloads a personalized
+  `clawops-onboard-<instance>.cmd` containing the instance ID and one-time
+  token. It installs the connector, patches the plugin, restarts the Gateway,
+  deletes itself, and the page tracks the instance coming online. The manual
+  command remains available as a fallback.
+
+### Changed
+
+- `install.ps1` uses `CLAWOPS_INSTANCE_ID` and `CLAWOPS_INSTANCE_TOKEN` when the
+  one-click script provides them, and restarts the Gateway automatically.
+  `CLAWOPS_NO_RESTART=1` opts out of the restart.
+
 ## [0.2.0] — 2026-12-05
 
 The first formal MVP release. ClawOps runs as a shared cloud control plane with

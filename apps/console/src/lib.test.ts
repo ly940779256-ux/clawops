@@ -4,6 +4,7 @@ import { translate } from "./i18n.tsx";
 import {
   actionLabel,
   auditKindLabel,
+  buildOnboardScript,
   countOnlineInstances,
   formatPercent,
   formatTime,
@@ -215,4 +216,41 @@ test("countOnlineInstances excludes offline and unknown", () => {
 test("auditKindLabel translates known kinds", () => {
   assert.equal(auditKindLabel("confirm"), "确认");
   assert.equal(auditKindLabel("custom_kind"), "custom_kind");
+});
+
+test("buildOnboardScript embeds instance credentials and self-deletes", () => {
+  const script = buildOnboardScript({
+    cloudUrl: "http://127.0.0.1:4100/",
+    instanceId: "claw-abc123",
+    instanceToken: "clw_test-token_123",
+  });
+  assert.match(script, /CLAWOPS_INSTANCE_ID='claw-abc123'/);
+  assert.match(script, /CLAWOPS_INSTANCE_TOKEN='clw_test-token_123'/);
+  assert.match(script, /irm 'http:\/\/127\.0\.0\.1:4100\/install\.ps1'/);
+  assert.match(script, /del "%~f0"/);
+  assert.ok(script.includes("\r\n"), "batch scripts need CRLF line endings");
+});
+
+test("buildOnboardScript rejects unsafe input", () => {
+  assert.throws(() =>
+    buildOnboardScript({
+      cloudUrl: "ftp://example.com",
+      instanceId: "claw-1",
+      instanceToken: "clw_token_123",
+    }),
+  );
+  assert.throws(() =>
+    buildOnboardScript({
+      cloudUrl: "http://127.0.0.1:4100",
+      instanceId: "claw 1",
+      instanceToken: "clw_token_123",
+    }),
+  );
+  assert.throws(() =>
+    buildOnboardScript({
+      cloudUrl: "http://127.0.0.1:4100",
+      instanceId: "claw-1",
+      instanceToken: "bad token",
+    }),
+  );
 });

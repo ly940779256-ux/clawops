@@ -26,7 +26,7 @@
   <img alt="Release v0.2.0" src="https://img.shields.io/badge/release-v0.2.0-FF7A45?style=flat-square">
   <img alt="OpenClaw 2026.12.1" src="https://img.shields.io/badge/OpenClaw-2026.12.1-FF7A45?style=flat-square">
   <img alt="Node.js 22.19+" src="https://img.shields.io/badge/Node.js-%E2%89%A522.19-339933?style=flat-square&logo=nodedotjs&logoColor=white">
-  <img alt="80 tests passing" src="https://img.shields.io/badge/tests-80%2F80-2EA44F?style=flat-square">
+  <img alt="82 tests passing" src="https://img.shields.io/badge/tests-82%2F82-2EA44F?style=flat-square">
   <img alt="Contract v2" src="https://img.shields.io/badge/contract-v2-071421?style=flat-square">
   <img alt="Local-first" src="https://img.shields.io/badge/design-local--first-0B6E99?style=flat-square">
 </p>
@@ -136,11 +136,9 @@ Open <http://127.0.0.1:5173> and create an account on first use. Switch between 
 ### Connect OpenClaw
 
 1. Sign in, open **Onboard**, and create an instance.
-2. The console displays a setup command containing a one-time instance token.
-3. Run the command on the OpenClaw machine and enter the instance ID and token shown in the console. The connector is downloaded directly from the cloud.
-4. Run `openclaw gateway restart`. The plugin starts the sidecar and the instance normally becomes online within 15 seconds.
-
-The connector probes `127.0.0.1:18789` by default. Add `-GatewayPort <port>` to the command if the Gateway uses a different port.
+2. Click **Download one-click script** and double-click `clawops-onboard-<id>.cmd` on the OpenClaw machine. It downloads the connector, installs the plugin and sidecar, writes the token, restarts the Gateway, and then deletes itself.
+3. The page polls the instance and it normally becomes online within 15 seconds.
+4. Expand **Manual onboarding** to copy the command instead; add `-GatewayPort <port>` when the Gateway uses a non-default port.
 
 > [!IMPORTANT]
 > The instance token is shown once. Rotate it from the Onboard page if lost; rotation invalidates the old token immediately.
@@ -200,7 +198,7 @@ Five additional monitors were validated against real breakage and recovery in th
 
 ```bash
 npm run typecheck   # six workspaces
-npm test            # 17 console + 63 backend tests
+npm test            # 19 console + 63 backend tests
 npm run build       # production console build
 npm audit           # dependency audit
 ```

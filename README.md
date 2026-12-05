@@ -26,7 +26,7 @@
   <img alt="Release v0.2.0" src="https://img.shields.io/badge/release-v0.2.0-FF7A45?style=flat-square">
   <img alt="OpenClaw 2026.12.1" src="https://img.shields.io/badge/OpenClaw-2026.12.1-FF7A45?style=flat-square">
   <img alt="Node.js 22.19+" src="https://img.shields.io/badge/Node.js-%E2%89%A522.19-339933?style=flat-square&logo=nodedotjs&logoColor=white">
-  <img alt="80 tests passing" src="https://img.shields.io/badge/tests-80%2F80-2EA44F?style=flat-square">
+  <img alt="82 tests passing" src="https://img.shields.io/badge/tests-82%2F82-2EA44F?style=flat-square">
   <img alt="Contract v2" src="https://img.shields.io/badge/contract-v2-071421?style=flat-square">
   <img alt="Local-first" src="https://img.shields.io/badge/design-local--first-0B6E99?style=flat-square">
 </p>
@@ -136,11 +136,9 @@ npm run dev:console
 ### 接入 OpenClaw
 
 1. 登录后进入 **接入**，填写实例名称并创建接入身份。
-2. 页面会显示一条只展示一次的接入命令，其中包含实例 ID 和接入令牌。
-3. 在运行 OpenClaw 的电脑上执行这条命令，按提示输入页面上的实例 ID 和接入令牌。安装器会从云平台下载。
-4. 执行 `openclaw gateway restart`。插件加载后会自动拉起边车，实例通常在 15 秒内变为在线。
-
-接入脚本默认探测 `127.0.0.1:18789`。Gateway 使用其他端口时，在命令末尾追加 `-GatewayPort <端口>`。
+2. 点击 **下载一键接入脚本**，把 `clawops-onboard-<id>.cmd` 放到运行 OpenClaw 的电脑上双击。脚本会自动下载接入包、安装插件与边车、写入令牌并重启 Gateway，运行结束后删除自身。
+3. 页面会自动轮询实例状态，心跳出现后通常 15 秒内变为在线。
+4. 需要手动控制时，展开 **手动接入** 复制命令；Gateway 使用非默认端口时，在命令末尾追加 `-GatewayPort <端口>`。
 
 > [!IMPORTANT]
 > 接入令牌只显示一次，丢失后可在“接入”页面重置。重置会立即使旧令牌失效。
@@ -207,7 +205,7 @@ Docker 只覆盖云端与模拟器，边车必须运行在用户机器上。
 
 ```bash
 npm run typecheck   # 六个 workspace
-npm test            # 控制台 17 项 + 后端/边车 63 项
+npm test            # 控制台 19 项 + 后端/边车 63 项
 npm run build       # 控制台生产构建
 npm audit           # 依赖审计
 ```

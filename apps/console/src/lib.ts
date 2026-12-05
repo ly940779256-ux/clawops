@@ -460,6 +460,49 @@ export function countOnlineInstances(
   ).length;
 }
 
+const SAFE_SCRIPT_INSTANCE = /^[A-Za-z0-9._-]{1,80}$/;
+const SAFE_SCRIPT_TOKEN = /^[A-Za-z0-9_-]{8,200}$/;
+
+export interface OnboardScriptInput {
+  cloudUrl: string;
+  instanceId: string;
+  instanceToken: string;
+}
+
+export function buildOnboardScript(input: OnboardScriptInput): string {
+  const cloud = input.cloudUrl.trim().replace(/\/+$/, "");
+  let parsed: URL;
+  try {
+    parsed = new URL(cloud);
+  } catch {
+    throw new Error("invalid cloud URL");
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error("cloud URL must use http or https");
+  }
+  if (!SAFE_SCRIPT_INSTANCE.test(input.instanceId)) {
+    throw new Error("invalid instance id");
+  }
+  if (!SAFE_SCRIPT_TOKEN.test(input.instanceToken)) {
+    throw new Error("invalid instance token");
+  }
+  const batchUrl = cloud.replaceAll("%", "%%").replaceAll("'", "''");
+  const lines = [
+    "@echo off",
+    "setlocal",
+    `powershell -NoProfile -ExecutionPolicy Bypass -Command "$env:CLAWOPS_INSTANCE_ID='${input.instanceId}'; $env:CLAWOPS_INSTANCE_TOKEN='${input.instanceToken}'; irm '${batchUrl}/install.ps1' | iex"`,
+    'set "CODE=%ERRORLEVEL%"',
+    'if not "%CODE%"=="0" (',
+    "  echo.",
+    "  echo [clawops] Onboarding failed with exit code %CODE%.",
+    "  pause",
+    ")",
+    'del "%~f0" >nul 2>&1',
+    "exit /b %CODE%",
+  ];
+  return `${lines.join("\r\n")}\r\n`;
+}
+
 export const STATUS_LABEL: Record<TaskStatus, string> = {
   detected: "已检测",
   diagnosing: "诊断中",

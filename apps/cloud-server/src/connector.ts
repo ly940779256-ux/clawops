@@ -46,10 +46,19 @@ export function installerScript(cloudUrl: string): string {
   return `$ErrorActionPreference = "Stop"
 $cloud = '${safeUrl}'
 
-$instanceId = (Read-Host "Instance ID").Trim()
+$instanceId = if ($env:CLAWOPS_INSTANCE_ID) {
+  $env:CLAWOPS_INSTANCE_ID.Trim()
+} else {
+  (Read-Host "Instance ID").Trim()
+}
 if (-not $instanceId) { throw "Instance ID is required." }
-$secure = Read-Host "Instance token" -AsSecureString
-$instanceToken = [Net.NetworkCredential]::new("", $secure).Password
+
+if ($env:CLAWOPS_INSTANCE_TOKEN) {
+  $instanceToken = $env:CLAWOPS_INSTANCE_TOKEN
+} else {
+  $secure = Read-Host "Instance token" -AsSecureString
+  $instanceToken = [Net.NetworkCredential]::new("", $secure).Password
+}
 if (-not $instanceToken) { throw "Instance token is required." }
 
 $root = Join-Path $env:LOCALAPPDATA "ClawOps\\connector"
@@ -76,6 +85,19 @@ try {
 } finally {
   Remove-Item Env:\\CLAWOPS_INSTANCE_TOKEN -ErrorAction SilentlyContinue
   Remove-Item -LiteralPath $archive -Force -ErrorAction SilentlyContinue
+}
+
+if ($env:CLAWOPS_NO_RESTART -ne "1") {
+  $openclaw = (Get-Command "openclaw.cmd" -ErrorAction SilentlyContinue).Source
+  if ($openclaw) {
+    Write-Host "[clawops] Restarting the OpenClaw Gateway ..."
+    & $openclaw gateway restart
+    if ($LASTEXITCODE -ne 0) {
+      Write-Warning "Automatic restart failed. Run: openclaw gateway restart"
+    }
+  } else {
+    Write-Warning "openclaw.cmd was not found on PATH. Run: openclaw gateway restart"
+  }
 }
 `;
 }
