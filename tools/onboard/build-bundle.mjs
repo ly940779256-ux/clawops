@@ -12,6 +12,16 @@ if (!existsSync(resolve(root, "node_modules", "@clawops", "contract"))) {
 }
 mkdirSync(dirname(output), { recursive: true });
 
+const plugin = spawnSync(
+  process.execPath,
+  [resolve(root, "tools", "onboard", "build-plugin.mjs")],
+  { cwd: root, stdio: "inherit" },
+);
+if (plugin.error || plugin.status !== 0) {
+  console.error(plugin.error?.message ?? "plugin bundle failed");
+  process.exit(plugin.status ?? 1);
+}
+
 const sidecar = spawnSync(
   process.execPath,
   [resolve(root, "tools", "onboard", "build-sidecar.mjs")],

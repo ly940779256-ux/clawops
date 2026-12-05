@@ -96,7 +96,7 @@ if ($script:LastOpenClawExit -ne 0) {
   $installed = $false
   for ($attempt = 1; $attempt -le 3 -and -not $installed; $attempt++) {
     Write-Host "[clawops] Installing the companion plugin (attempt $attempt) ..."
-    Invoke-OpenClaw @("plugins", "install", "--link", $pluginDir, "--force", "--accept-capabilities")
+    Invoke-OpenClaw @("plugins", "install", "--force", "--accept-capabilities", "--acknowledge-install-policy-warning", $pluginDir)
     if ($script:LastOpenClawExit -eq 0) {
       $installed = $true
     } else {

@@ -25,6 +25,10 @@ versioning; pre-1.0 releases may change contracts between minor versions.
 - Plugin installation now stops the Gateway first and retries up to three times,
   because OpenClaw requires exclusive offline state ownership for
   `plugins install`. The installer restarts the Gateway afterwards.
+- The connector ships a compiled `apps/agent-plugin/dist/index.js` and installs
+  the plugin as a copy instead of a link. Package installs cannot use the
+  TypeScript source fallback, and linked plugin entries failed OpenClaw's
+  directory boundary checks.
 
 ## [0.2.0] — 2026-12-05
 
