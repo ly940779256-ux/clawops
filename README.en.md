@@ -92,7 +92,7 @@ Detect → Explain → Approve → Repair → Verify → Case + Audit
 1. **Collect locally.** The plugin forwards hook metadata to the sidecar. It never calls the cloud or holds a model key.
 2. **Judge independently.** The sidecar fingerprints faults, redacts evidence, and maintains a durable FIFO outbox. It survives Gateway exits.
 3. **Open a task in the cloud.** The cloud applies detection rules, deduplication, the task state machine, and command leases.
-4. **Ask the user.** The console or mobile confirmation page presents cause, impact, recommendation, risk, and historical success rate.
+4. **Ask the user.** The task center and instances pages show cause, impact, recommendation, risk, and historical success rate, and confirm right there; the confirmation deep link can be shared to a phone.
 5. **Repair and verify.** The sidecar executes only an allowlisted action and then checks the real terminal state.
 6. **Record a case.** Success and failure both become cases for retrieval, confidence scoring, and rule distillation — not model training.
 

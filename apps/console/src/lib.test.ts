@@ -4,11 +4,9 @@ import { translate } from "./i18n.tsx";
 import {
   actionLabel,
   auditKindLabel,
-  confirmUrl,
   countOnlineInstances,
   formatPercent,
   formatTime,
-  isLoopbackHost,
   kindLabel,
   localizeDiagnosisCard,
   normalizeInstance,
@@ -76,28 +74,6 @@ test("formatTime rejects missing timestamps", () => {
   assert.equal(formatTime(undefined), "—");
   assert.equal(formatTime(0), "—");
   assert.notEqual(formatTime(1_700_000_000), "—");
-});
-
-test("confirmUrl joins origins and encodes task ids", () => {
-  assert.equal(
-    confirmUrl("t 1", "http://192.168.1.5:5173/"),
-    "http://192.168.1.5:5173/confirm/t%201",
-  );
-  assert.equal(confirmUrl("t-1", ""), "/confirm/t-1");
-  assert.equal(
-    confirmUrl("t/1", "https://ops.example.com"),
-    "https://ops.example.com/confirm/t%2F1",
-  );
-});
-
-test("isLoopbackHost detects local-only addresses", () => {
-  assert.equal(isLoopbackHost("localhost"), true);
-  assert.equal(isLoopbackHost("127.0.0.1"), true);
-  assert.equal(isLoopbackHost("127.0.0.2"), true);
-  assert.equal(isLoopbackHost("0.0.0.0"), true);
-  assert.equal(isLoopbackHost("[::1]"), true);
-  assert.equal(isLoopbackHost("192.168.1.5"), false);
-  assert.equal(isLoopbackHost("ops.example.com"), false);
 });
 
 test("normalizeInstance tolerates malformed collections", () => {

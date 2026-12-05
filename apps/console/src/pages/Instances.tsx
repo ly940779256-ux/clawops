@@ -1,12 +1,12 @@
 import { Link } from "react-router-dom";
-import { QRCodeSVG } from "qrcode.react";
 import { api, usePolling } from "../api";
+import { InlineTaskActions } from "../components/InlineTaskActions";
 import { useI18n } from "../i18n";
 import {
-  confirmUrl,
   formatTime,
-  isLoopbackHost,
+  localizeDiagnosisCard,
   STATUS_LABEL,
+  STATUS_LABEL_EN,
 } from "../lib";
 import {
   Card,
@@ -30,18 +30,14 @@ export function InstancesPage() {
     },
     { intervalMs: 5000 },
   );
-  const origin =
-    typeof window === "undefined" ? "" : window.location.origin;
-  const loopback =
-    typeof window !== "undefined" && isLoopbackHost(window.location.hostname);
 
   return (
     <div>
       <PageHeader
         title={t("实例管理", "Instances")}
         description={t(
-          "渠道健康、边车状态与手机确认入口",
-          "Channel health, sidecar status, and mobile approval access",
+          "渠道健康、边车状态与待确认任务",
+          "Channel health, sidecar status, and pending approvals",
         )}
         action={
           data ? (
@@ -77,8 +73,6 @@ export function InstancesPage() {
               task.instance_id === instance.instance_id &&
               task.status === "pending_confirm",
           );
-          const qrTask = pending[0];
-          const qrUrl = qrTask ? confirmUrl(qrTask.task_id, origin) : "";
           const sidecar = instance.sidecar;
           return (
             <Card key={instance.instance_id}>
@@ -100,7 +94,7 @@ export function InstancesPage() {
                 </span>
               </div>
 
-              <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+              <div className="mt-4 grid gap-4 md:grid-cols-3">
                 <div className="min-w-0">
                   <div className="text-xs text-slate-400">
                     {t("渠道", "Channels")}
@@ -177,55 +171,6 @@ export function InstancesPage() {
                     </div>
                   </div>
                 </div>
-                <div className="min-w-0">
-                  <div className="text-xs text-slate-400">
-                    {t("手机确认", "Mobile approval")}
-                  </div>
-                  {qrTask ? (
-                    <div className="mt-2 space-y-2">
-                      <div className="inline-flex rounded-lg bg-white p-2">
-                        <QRCodeSVG
-                          value={qrUrl}
-                          size={140}
-                          marginSize={4}
-                          title={t(
-                            "确认任务 {id}",
-                            "Approve task {id}",
-                            { id: qrTask.task_id },
-                          )}
-                        />
-                      </div>
-                      <div className="break-all font-mono text-[11px] text-slate-400">
-                        {qrUrl}
-                      </div>
-                      <div className="break-words text-xs text-slate-300">
-                        {t("首个待确认：", "First pending: ")}
-                        {qrTask.card?.title ?? qrTask.task_id}
-                      </div>
-                      {pending.length > 1 ? (
-                        <div className="text-xs text-slate-400">
-                          {t(
-                            "另有 {count} 个待确认任务，可在下方列表打开。",
-                            "{count} more pending task(s) are available in the list below.",
-                            { count: pending.length - 1 },
-                          )}
-                        </div>
-                      ) : null}
-                      {loopback ? (
-                        <div className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[11px] leading-5 text-amber-200">
-                          {t(
-                            "当前地址是 localhost，手机无法访问。请用局域网 IP 打开控制台后再扫码。",
-                            "The console is using localhost, which a phone cannot reach. Open it through a LAN IP before scanning.",
-                          )}
-                        </div>
-                      ) : null}
-                    </div>
-                  ) : (
-                    <div className="mt-2 text-sm text-slate-400">
-                      {t("当前没有待确认任务", "No pending approvals")}
-                    </div>
-                  )}
-                </div>
               </div>
 
               {pending.length > 0 ? (
@@ -237,22 +182,32 @@ export function InstancesPage() {
                     {pending.map((task) => (
                       <div
                         key={task.task_id}
-                        className="flex min-w-0 flex-col gap-1 border-b border-line/30 py-1 last:border-0 sm:flex-row sm:items-center sm:justify-between"
+                        className="flex min-w-0 flex-col gap-2 border-b border-line/30 py-2 last:border-0 sm:flex-row sm:items-center sm:justify-between"
                       >
                         <div className="min-w-0">
                           <Link
                             to={`/tasks/${task.task_id}`}
                             className="inline-flex min-h-11 items-center break-words text-sm text-accent underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 focus-visible:ring-offset-2 focus-visible:ring-offset-ink"
                           >
-                            {task.card?.title ?? STATUS_LABEL[task.status]}
+                            {task.card
+                              ? localizeDiagnosisCard(
+                                  task.card,
+                                  task.signature.kind,
+                                  task.signature.subject,
+                                  locale,
+                                ).title
+                              : locale === "en"
+                                ? STATUS_LABEL_EN[task.status]
+                                : STATUS_LABEL[task.status]}
                           </Link>
                           <div className="break-all font-mono text-[11px] text-slate-400">
                             {task.task_id}
                           </div>
                         </div>
-                        <TextLink to={`/confirm/${task.task_id}`} muted>
-                          {t("打开确认页", "Open approval page")}
-                        </TextLink>
+                        <InlineTaskActions
+                          taskId={task.task_id}
+                          refresh={refresh}
+                        />
                       </div>
                     ))}
                   </div>

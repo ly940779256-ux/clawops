@@ -449,22 +449,6 @@ export function formatPercent(
   return `${(rate * 100).toFixed(digits)}%`;
 }
 
-export function confirmUrl(taskId: string, origin: string): string {
-  const path = `/confirm/${encodeURIComponent(taskId)}`;
-  const base = origin.trim().replace(/\/+$/, "");
-  return base ? `${base}${path}` : path;
-}
-
-export function isLoopbackHost(hostname: string): boolean {
-  return (
-    hostname === "localhost" ||
-    hostname === "0.0.0.0" ||
-    hostname === "::1" ||
-    hostname === "[::1]" ||
-    hostname.startsWith("127.")
-  );
-}
-
 export function countOnlineInstances(
   instances: readonly InstanceView[],
 ): number {
