@@ -22,9 +22,10 @@
   <a href="https://github.com/ly940779256-ux/clawops/actions/workflows/ci.yml">
     <img alt="CI" src="https://github.com/ly940779256-ux/clawops/actions/workflows/ci.yml/badge.svg?branch=main&style=flat-square">
   </a>
+  <img alt="MVP" src="https://img.shields.io/badge/status-MVP-FF7A45?style=flat-square">
   <img alt="OpenClaw 2026.12.1" src="https://img.shields.io/badge/OpenClaw-2026.12.1-FF7A45?style=flat-square">
   <img alt="Node.js 22.19+" src="https://img.shields.io/badge/Node.js-%E2%89%A522.19-339933?style=flat-square&logo=nodedotjs&logoColor=white">
-  <img alt="75 tests passing" src="https://img.shields.io/badge/tests-75%2F75-2EA44F?style=flat-square">
+  <img alt="73 tests passing" src="https://img.shields.io/badge/tests-73%2F73-2EA44F?style=flat-square">
   <img alt="Contract v2" src="https://img.shields.io/badge/contract-v2-071421?style=flat-square">
   <img alt="Local-first" src="https://img.shields.io/badge/design-local--first-0B6E99?style=flat-square">
 </p>
@@ -38,10 +39,7 @@
   <a href="#documentation">Docs</a>
 </p>
 
-> [!WARNING]
-> ClawOps now provides account sessions and per-instance access tokens, but it does not yet
-> include TLS, SSO, rate limiting, or public-deployment hardening. Run it only on localhost
-> or a trusted LAN, and never expose the loopback-only sidecar to the public internet.
+**Status: MVP.** ClawOps runs as a shared cloud: one control plane serves many users, while every OpenClaw stays on its own machine and connects out with an instance token; model keys, raw chats, and full configuration remain local.
 
 ## Why ClawOps
 
@@ -201,7 +199,7 @@ Five additional monitors were validated against real breakage and recovery in th
 
 ```bash
 npm run typecheck   # six workspaces
-npm test            # 75 independent tests
+npm test            # 73 independent tests
 npm run build       # production console build
 npm audit           # dependency audit
 ```
@@ -216,13 +214,14 @@ npm audit           # dependency audit
 - **Repairs require confirmation.** Detection and diagnosis can run automatically; only user-approved cards can trigger side effects.
 - **Cases are not training data.** “Self-improvement” means retrieval, success-rate statistics, and rule distillation — not model weights.
 - **Access is authenticated; public hardening is not complete.** The console uses an HttpOnly session cookie, while each sidecar uses a hashed, per-instance Bearer token. Cross-user data and task confirmation enforce ownership.
-- **TLS, SSO, and rate limiting are still missing.** Use localhost or a trusted LAN only. Static console hosting also needs SPA fallback.
+- **TLS, SSO, and rate limiting are not built in yet.** Add TLS and rate limiting at the reverse proxy layer before exposing the MVP publicly; static console hosting also needs SPA fallback.
 - **Test images contain a private key.** Keep `openclaw-test` private, rotate the model key after the event, and never publish the image or credentials.
 
 ## Status and roadmap
 
 | Status | Scope |
 |---|---|
+| **Current shape** | MVP: a shared cloud control plane plus local sidecars, with instances and tasks isolated per user |
 | **Complete** | Account login, onboarding wizard, one-time tokens, per-user isolation, real repair loops, responsive console, tests, private images |
 | **Next hardening** | Signed installer and auto-update, TLS/SSO/rate limiting, continuous supervision and single-instance lock, static-hosting SPA fallback |
 | **Known boundaries** | A genuinely expired channel credential requires user reauthorization; some upgrade paths still need non-host-managed acceptance |

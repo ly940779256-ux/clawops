@@ -22,9 +22,10 @@
   <a href="https://github.com/ly940779256-ux/clawops/actions/workflows/ci.yml">
     <img alt="CI" src="https://github.com/ly940779256-ux/clawops/actions/workflows/ci.yml/badge.svg?branch=main&style=flat-square">
   </a>
+  <img alt="MVP" src="https://img.shields.io/badge/status-MVP-FF7A45?style=flat-square">
   <img alt="OpenClaw 2026.12.1" src="https://img.shields.io/badge/OpenClaw-2026.12.1-FF7A45?style=flat-square">
   <img alt="Node.js 22.19+" src="https://img.shields.io/badge/Node.js-%E2%89%A522.19-339933?style=flat-square&logo=nodedotjs&logoColor=white">
-  <img alt="75 tests passing" src="https://img.shields.io/badge/tests-75%2F75-2EA44F?style=flat-square">
+  <img alt="73 tests passing" src="https://img.shields.io/badge/tests-73%2F73-2EA44F?style=flat-square">
   <img alt="Contract v2" src="https://img.shields.io/badge/contract-v2-071421?style=flat-square">
   <img alt="Local-first" src="https://img.shields.io/badge/design-local--first-0B6E99?style=flat-square">
 </p>
@@ -38,9 +39,7 @@
   <a href="#文档">文档</a>
 </p>
 
-> [!WARNING]
-> ClawOps 已提供账号会话与每实例接入令牌，但尚无 TLS、SSO、限流和公网部署加固。
-> 当前仍只适用于本机或可信局域网，边车只能监听 `127.0.0.1`。
+**当前状态：MVP。** ClawOps 采用云端共享模式：一个云端控制面同时服务多个用户，每只龙虾仍在本机运行并通过实例令牌出站接入；模型 Key、聊天原文与完整配置留在用户端。
 
 ## 为什么需要 ClawOps
 
@@ -207,7 +206,7 @@ Docker 只覆盖云端与模拟器，边车必须运行在用户机器上。
 
 ```bash
 npm run typecheck   # 六个 workspace
-npm test            # 75 个独立测试
+npm test            # 73 个独立测试
 npm run build       # 控制台生产构建
 npm audit           # 依赖审计
 ```
@@ -222,13 +221,14 @@ npm audit           # 依赖审计
 - **修复必须确认。** 检测和诊断可自动进行，有副作用的动作只能来自用户确认的卡片。
 - **病例不做训练。** “自进化”指历史检索、成功率统计和规则蒸馏，不更新模型权重。
 - **接入已鉴权，公网尚未加固。** 控制台使用 HttpOnly 会话 Cookie，边车使用按实例签发、只存哈希的 Bearer 令牌；跨用户数据和任务确认均校验归属。
-- **尚无 TLS、SSO 和限流。** 仅限本机或可信局域网；静态控制台部署还需要配置 SPA fallback。
+- **尚无 TLS、SSO 和限流。** MVP 阶段未内置这些能力；对外部署前需在反向代理层补齐 TLS 与限流，静态控制台还需要配置 SPA fallback。
 - **测试镜像含私有 Key。** `openclaw-test` 必须保持私有，赛后轮换模型 Key，禁止公开镜像或凭据。
 
 ## 项目状态与路线
 
 | 状态 | 内容 |
 |---|---|
+| **当前形态** | MVP：云端共享控制面 + 本机边车，实例与任务按用户隔离 |
 | **已完成** | 账号登录、实例接入向导、一次性令牌、按用户隔离、真实修复闭环、响应式控制台、测试与私有镜像 |
 | **后续加固** | 安装器代码签名与自动升级、TLS/SSO/限流、持续看护与单实例锁、静态部署 SPA fallback |
 | **已知边界** | 渠道凭据真正过期时需用户重新授权；部分升级链路仍需非 host-managed 环境验收 |
