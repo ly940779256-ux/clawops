@@ -4,7 +4,6 @@ import { I18nProvider } from "./i18n";
 import { Layout } from "./ui";
 import { AuditPage } from "./pages/Audit";
 import { CasesPage } from "./pages/Cases";
-import { ConfirmPage } from "./pages/Confirm";
 import { InstancesPage } from "./pages/Instances";
 import { LoginPage } from "./pages/Login";
 import { OnboardPage } from "./pages/Onboard";
@@ -28,7 +27,6 @@ export function App() {
                 <Route path="cases" element={<CasesPage />} />
                 <Route path="instances" element={<InstancesPage />} />
               </Route>
-              <Route path="confirm/:taskId" element={<ConfirmPage />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

@@ -64,7 +64,7 @@ OpenClaw users should not need to diagnose Gateway exits, corrupt JSON, expired 
 | **Confirmed repairs** | Four runbooks for channel reconnect, config rollback and restart, skill disablement, and sub-agent termination — all require user approval |
 | **Local diagnosis** | Pi agent with the user's own model credentials; honest template fallback when the model is unavailable or invalid |
 | **Cloud control plane** | SQLite events, task state machine, command leases and redelivery, case aggregation, rule distillation, and audit APIs |
-| **Responsive console** | Instant Chinese/English switching with persisted preference; desktop and mobile pages for overview, tasks, audits, cases, and instances, plus a minimal confirmation deep link |
+| **Responsive console** | Instant Chinese/English switching with persisted preference; desktop and mobile pages for overview, tasks, audits, cases, and instances, where pending repairs are approved in place |
 | **Reproducible validation** | Contract simulator, isolated OpenClaw environment, real-fault drills, and private test images |
 
 ## Product preview
@@ -92,7 +92,7 @@ Detect → Explain → Approve → Repair → Verify → Case + Audit
 1. **Collect locally.** The plugin forwards hook metadata to the sidecar. It never calls the cloud or holds a model key.
 2. **Judge independently.** The sidecar fingerprints faults, redacts evidence, and maintains a durable FIFO outbox. It survives Gateway exits.
 3. **Open a task in the cloud.** The cloud applies detection rules, deduplication, the task state machine, and command leases.
-4. **Ask the user.** The task center and instances pages show cause, impact, recommendation, risk, and historical success rate, and confirm right there; the confirmation deep link can be shared to a phone.
+4. **Ask the user.** The task center and instances pages show cause, impact, recommendation, risk, and historical success rate, and confirm right there.
 5. **Repair and verify.** The sidecar executes only an allowlisted action and then checks the real terminal state.
 6. **Record a case.** Success and failure both become cases for retrieval, confidence scoring, and rule distillation — not model training.
 
