@@ -24,7 +24,7 @@
   </a>
   <img alt="OpenClaw 2026.12.1" src="https://img.shields.io/badge/OpenClaw-2026.12.1-FF7A45?style=flat-square">
   <img alt="Node.js 22.19+" src="https://img.shields.io/badge/Node.js-%E2%89%A522.19-339933?style=flat-square&logo=nodedotjs&logoColor=white">
-  <img alt="75 tests passing" src="https://img.shields.io/badge/tests-75%2F75-2EA44F?style=flat-square">
+  <img alt="74 tests passing" src="https://img.shields.io/badge/tests-74%2F74-2EA44F?style=flat-square">
   <img alt="Contract v2" src="https://img.shields.io/badge/contract-v2-071421?style=flat-square">
   <img alt="Local-first" src="https://img.shields.io/badge/design-local--first-0B6E99?style=flat-square">
 </p>
@@ -143,9 +143,6 @@ npm run dev:console
 > [!IMPORTANT]
 > 接入令牌只显示一次，丢失后可在“接入”页面重置。重置会立即使旧令牌失效。
 > 安装器由云平台按实例令牌直接下发，用户无需克隆源码仓库。
->
-> 从旧版本升级时，未绑定账号的历史实例可由首个账号在“接入”页面认领，任务与病例
-> 会保留；在本机重新执行一次接入命令即可更新实例令牌，无需重建实例。
 
 | 服务 | 地址 |
 |---|---|
@@ -185,7 +182,7 @@ ghcr.io/ly940779256-ux/clawops/mock-server:latest
 当前 manifest digest：
 
 ```text
-sha256:915ba1ec28481373209de7bbc7981a7b4e28ad8f7942da45ab692e2df030b618
+sha256:244782ae2af9c33924c3218d810869ab4efd3e4bda3b89fcb3a8cf35440065e3
 ```
 
 Docker 只覆盖云端与模拟器，边车必须运行在用户机器上。
@@ -208,7 +205,7 @@ Docker 只覆盖云端与模拟器，边车必须运行在用户机器上。
 
 ```bash
 npm run typecheck   # 六个 workspace
-npm test            # 75 个独立测试
+npm test            # 74 个独立测试
 npm run build       # 控制台生产构建
 npm audit           # 依赖审计
 ```

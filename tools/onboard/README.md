@@ -14,7 +14,7 @@ is verified; users do not need to clone this repository.
 ## Flow
 
 1. Open the console, create an account, and open **接入 / Onboard**.
-2. Create an instance, or claim a legacy instance.
+2. Create an instance.
 3. Copy the displayed PowerShell command and run it on the OpenClaw machine.
 4. Enter the instance ID and one-time token when prompted.
 5. Restart the Gateway:
@@ -35,13 +35,6 @@ The installer:
 The sidecar then authenticates every cloud request with the instance token and
 should appear online within 15 seconds. It listens only on `127.0.0.1:18791`;
 all cloud communication is outbound.
-
-## Legacy instances
-
-Instance rows created before accounts existed have no owner. The first registered
-account acts as workspace owner and can claim them from the Onboard page.
-Claiming preserves tasks, cases, events and audit history. The console then generates a new token and one-time
-connector command; only the local credential needs to be refreshed.
 
 ## Development fallback
 

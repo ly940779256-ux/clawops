@@ -24,7 +24,7 @@
   </a>
   <img alt="OpenClaw 2026.12.1" src="https://img.shields.io/badge/OpenClaw-2026.12.1-FF7A45?style=flat-square">
   <img alt="Node.js 22.19+" src="https://img.shields.io/badge/Node.js-%E2%89%A522.19-339933?style=flat-square&logo=nodedotjs&logoColor=white">
-  <img alt="75 tests passing" src="https://img.shields.io/badge/tests-75%2F75-2EA44F?style=flat-square">
+  <img alt="74 tests passing" src="https://img.shields.io/badge/tests-74%2F74-2EA44F?style=flat-square">
   <img alt="Contract v2" src="https://img.shields.io/badge/contract-v2-071421?style=flat-square">
   <img alt="Local-first" src="https://img.shields.io/badge/design-local--first-0B6E99?style=flat-square">
 </p>
@@ -144,8 +144,6 @@ The connector probes `127.0.0.1:18789` by default. Add `-GatewayPort <port>` to 
 > [!IMPORTANT]
 > The instance token is shown once. Rotate it from the Onboard page if lost; rotation invalidates the old token immediately.
 > The cloud serves the connector directly after authenticating the instance token; users do not need the source repository.
->
-> Legacy instances can be claimed by the first account from the Onboard page without losing tasks or cases. Run the connector once on the original machine to install the new instance token.
 
 | Service | URL |
 |---|---|
@@ -178,7 +176,7 @@ docker compose up -d
 ```text
 ghcr.io/ly940779256-ux/clawops/cloud-server:latest
 ghcr.io/ly940779256-ux/clawops/mock-server:latest
-sha256:915ba1ec28481373209de7bbc7981a7b4e28ad8f7942da45ab692e2df030b618
+sha256:244782ae2af9c33924c3218d810869ab4efd3e4bda3b89fcb3a8cf35440065e3
 ```
 
 Docker covers the cloud service and simulator only. The sidecar always runs on the user's machine.
@@ -201,7 +199,7 @@ Five additional monitors were validated against real breakage and recovery in th
 
 ```bash
 npm run typecheck   # six workspaces
-npm test            # 75 independent tests
+npm test            # 74 independent tests
 npm run build       # production console build
 npm audit           # dependency audit
 ```

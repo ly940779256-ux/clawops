@@ -249,41 +249,6 @@ app.get("/api/onboarding/instances", (c) => {
   return c.json(store.listInstances(user.user_id));
 });
 
-app.get("/api/onboarding/unclaimed", (c) => {
-  const user = c.get("user");
-  return c.json(
-    auth.isFirstUser(user.user_id) ? store.listUnclaimedInstances() : [],
-  );
-});
-
-app.post("/api/instances/:id/claim", (c) => {
-  const user = c.get("user");
-  if (!auth.isFirstUser(user.user_id)) {
-    return c.json({ error: "only the workspace owner can claim legacy instances" }, 403);
-  }
-  const instanceId = c.req.param("id");
-  const legacy = store
-    .listUnclaimedInstances()
-    .find(
-      (entry) =>
-        (entry as { instance_id?: unknown }).instance_id === instanceId,
-    ) as { display_name?: string; created_ts?: number } | undefined;
-  if (!legacy) return c.json({ error: "instance not found or already claimed" }, 404);
-  const token = newInstanceToken();
-  if (!store.claimInstance(instanceId, user.user_id, hashToken(token))) {
-    return c.json({ error: "instance not found or already claimed" }, 409);
-  }
-  return c.json({
-    instance: {
-      instance_id: instanceId,
-      display_name: legacy.display_name || instanceId,
-      created_ts: legacy.created_ts ?? 0,
-    },
-    instance_token: token,
-    setup_command: setupCommand(),
-  });
-});
-
 app.post("/api/onboarding/instances", async (c) => {
   const user = c.get("user");
   let body: unknown;

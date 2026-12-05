@@ -39,45 +39,6 @@ test("users authenticate case-insensitively and sessions expire", () => {
   assert.equal(auth.resolveSession(session.token), null);
 });
 
-test("legacy instances can be claimed without recreating their history", () => {
-  const { auth, store, db } = fixture();
-  const owner = auth.createUser("legacy_owner", "correct-horse");
-  const other = auth.createUser("legacy_other", "correct-horse");
-  assert.ok(owner && other);
-  assert.equal(auth.isFirstUser(owner.user_id), true);
-  assert.equal(auth.isFirstUser(other.user_id), false);
-  db.prepare(
-    `INSERT INTO instances
-     (instance_id, last_heartbeat_ts, status, channels_json, sidecar_json,
-      boot_id, last_seq, created_ts)
-     VALUES ('legacy-01', 999, 'online', '[]', NULL, 'boot', 0, 900)`,
-  ).run();
-  db.prepare(
-    `INSERT INTO tasks (task_id, instance_id, status, created_ts, updated_ts)
-     VALUES ('legacy-task', 'legacy-01', 'pending_confirm', 901, 901)`,
-  ).run();
-
-  assert.equal(store.listUnclaimedInstances().length, 1);
-  const token = newInstanceToken();
-  assert.equal(
-    store.claimInstance("legacy-01", owner.user_id, hashToken(token)),
-    true,
-  );
-  assert.equal(store.instanceOwner("legacy-01"), owner.user_id);
-  assert.equal(store.listUnclaimedInstances().length, 0);
-  assert.equal(store.listInstances(owner.user_id).length, 1);
-  assert.ok(store.taskDetail("legacy-task", owner.user_id));
-  assert.equal(store.taskDetail("legacy-task", other.user_id), null);
-  assert.equal(
-    store.claimInstance(
-      "legacy-01",
-      other.user_id,
-      hashToken(newInstanceToken()),
-    ),
-    false,
-  );
-});
-
 test("instance tokens are hashed, revocable, and scope console data", () => {
   const { auth, store } = fixture();
   const owner = auth.createUser("owner_01", "correct-horse");
