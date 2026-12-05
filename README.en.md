@@ -1,4 +1,9 @@
 <p align="center">
+  <a href="./README.md">简体中文</a> ·
+  <strong>English</strong>
+</p>
+
+<p align="center">
   <a href="#quick-start">
     <img src="./docs/poster-en.svg" alt="ClawOps: OpenClaw breaks. You shouldn't have to." width="100%">
   </a>
@@ -22,11 +27,6 @@
   <img alt="71 tests passing" src="https://img.shields.io/badge/tests-71%2F71-2EA44F?style=flat-square">
   <img alt="Contract v2" src="https://img.shields.io/badge/contract-v2-071421?style=flat-square">
   <img alt="Local-first" src="https://img.shields.io/badge/design-local--first-0B6E99?style=flat-square">
-</p>
-
-<p align="center">
-  <a href="./README.md"><img alt="简体中文" src="https://img.shields.io/badge/%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-README-FF7A45?style=flat-square"></a>
-  <a href="./README.en.md"><img alt="English" src="https://img.shields.io/badge/English-current-071421?style=flat-square"></a>
 </p>
 
 <p align="center">
