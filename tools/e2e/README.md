@@ -17,8 +17,13 @@ environment under `tools/env/runtime` is never opened.
 - Optional cloud confirmation expects an already running cloud: `npm run
   dev:mock` (port 4200) or `npm run dev:cloud` (port 4100). The drills never
   start it; without it they fall back to the sidecar outbox.
-- Network access for the channel drill: the failure comes back from Telegram's
-  API (`401 Unauthorized`). Offline, the send still fails, but the timing of the
+- The Feishu channel drill uses the installed `@openclaw/feishu` extension from
+  `tools/env/runtime/state/extensions/feishu`; override it with
+  `--feishu-plugin <path>`. It writes test-only fake credentials and an invalid
+  target, so no real Feishu account or conversation is used. `--channel-name
+  telegram` remains available as the bundled fallback.
+- Network access for the Feishu channel drill: the invalid app credentials are
+  rejected by Feishu's API. Offline, the send still fails, but the timing of the
   `message_sent` hook differs.
 
 ## Quick start
@@ -69,7 +74,7 @@ Each run prints a summary such as:
 ```
 [e2e] summary
   skill-loop      kind=skill_loop via=cloud subject=daily-report task=t-b31095f9 status=pending_confirm
-  channel         kind=channel via=cloud subject=telegram task=t-77535df3 status=pending_confirm
+  channel         kind=channel via=cloud subject=feishu task=t-77535df3 status=pending_confirm
   subagent-stuck  kind=subagent via=cloud subject=agent:main:subagent:35673b6f-... task=t-cc14c7c7 status=pending_confirm abort=aborted
   config          kind=config via=cloud subject=openclaw.json task=t-68efbd36 status=diagnosing
   cloud API: http://127.0.0.1:4100 (reachable)
@@ -121,11 +126,12 @@ requests the full operator scope set. The abort result (`status: "aborted"`,
 
 ### channel
 
-Chain: `openclaw message send --channel telegram` (bundled channel plugin, bot
-token `123456789:AAFake...`) → Telegram returns `401 Unauthorized` → core's
-outbound delivery queue retries and finally settles as failed → core emits
-`message_sent` with `success: false` → `clawops-agent` forwards it → the sidecar
-emits a `channel` fault on the first failure.
+Chain: `openclaw message send --channel feishu` (the test-only
+`@openclaw/feishu` extension, fake `cli_invalid_test_only` credentials) →
+Feishu rejects the app authorization → core's outbound delivery queue settles
+as failed → core emits `message_sent` with `success: false` →
+`clawops-agent` forwards it → the sidecar emits a `channel` fault on the first
+failure.
 
 Two timing facts are worth knowing: the CLI exits non-zero immediately with the
 401, but the `message_sent` hook can arrive 20–40 seconds later through the
@@ -158,9 +164,10 @@ when the drill finishes.
   `plugins.entries.clawops-agent.hooks.allowConversationAccess: true` (otherwise
   OpenClaw blocks the `llm_output` hook for this non-bundled plugin, so no token
   usage is reported).
-- **Feishu is not bundled.** This OpenClaw build ships Telegram, not
-  `@openclaw/feishu` (an external plugin), so the channel drill uses Telegram
-  with an invalid bot token. The hook shape is the same:
+- **Feishu is an external test plugin.** The drill loads the installed
+  `@openclaw/feishu` extension from the demo environment by default. Without it,
+  pass `--feishu-plugin`, or explicitly use the bundled Telegram fallback with
+  `--channel-name telegram`. Both produce the same hook shape:
   `message_sent { success: false }`.
 - **Sub-agent timing window.** The sidecar only reports a stuck sub-agent when
   its tick lands between 300s of age and 300s after the last token. The default
@@ -196,8 +203,8 @@ when the drill finishes.
   was emitted before the sidecar threshold.
 - `sessions.abort` returns `no-active-run` — the run finished before the abort.
   Re-run with a larger `--child-seconds` or a smaller `--wait-seconds`.
-- The channel drill times out with `UND_ERR_CONNECT_TIMEOUT` — Telegram is unreachable,
-  so OpenClaw never emits the terminal delivery hook. Configure `HTTPS_PROXY` /
+- The channel drill times out with `UND_ERR_CONNECT_TIMEOUT` — the external channel
+  API is unreachable, so OpenClaw never emits the terminal delivery hook. Configure `HTTPS_PROXY` /
   `HTTP_PROXY` and `NO_PROXY=127.0.0.1,localhost` for the drill process; on Node
   versions that support environment proxies, also set `NODE_USE_ENV_PROXY=1`.
   Keep the cloud URL on loopback and rerun the drill. This is a network prerequisite

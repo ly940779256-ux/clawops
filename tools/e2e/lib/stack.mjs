@@ -38,7 +38,13 @@ export class FaultStack {
     this.openclawBin = options.openclaw ?? "openclaw";
     this.workDir = resolve(options.workDir ?? join(tmpdir(), `clawops-e2e-${Date.now()}`));
     this.token = options.gatewayToken ?? `clawops-e2e-${randomBytes(8).toString("hex")}`;
+    this.channelName = options.channelName ?? options.channel ?? "feishu";
     this.telegramToken = options.telegramToken ?? DEFAULT_TELEGRAM_TOKEN;
+    this.feishuPluginDir = resolve(
+      options.feishuPlugin
+        ? String(options.feishuPlugin)
+        : join(repoRoot, "tools", "env", "runtime", "state", "extensions", "feishu"),
+    );
 
     this.paths = {
       config: join(this.workDir, "openclaw.json"),
@@ -98,6 +104,41 @@ export class FaultStack {
   }
 
   writeConfig() {
+    const channelPluginPaths = [];
+    if (this.channelEnabled && this.channelName === "feishu") {
+      if (!this.feishuPluginDir || !existsSync(this.feishuPluginDir)) {
+        throw new Error(
+          "Feishu channel drill requires --feishu-plugin pointing at an installed @openclaw/feishu extension",
+        );
+      }
+      channelPluginPaths.push(this.feishuPluginDir);
+    }
+    const channelConfig =
+      this.channelName === "feishu"
+        ? {
+            channels: {
+              feishu: {
+                enabled: true,
+                dmPolicy: "allowlist",
+                groupPolicy: "disabled",
+                accounts: {
+                  default: {
+                    appId: "cli_invalid_test_only",
+                    appSecret: "invalid-test-only-secret",
+                  },
+                },
+              },
+            },
+          }
+        : {
+            channels: {
+              telegram: {
+                enabled: true,
+                botToken: this.telegramToken,
+                accounts: { default: {} },
+              },
+            },
+          };
     const config = {
       agents: {
         entries: {
@@ -141,7 +182,7 @@ export class FaultStack {
         },
       },
       plugins: {
-        load: { paths: [pluginDir, fixtureDir] },
+        load: { paths: [pluginDir, fixtureDir, ...channelPluginPaths] },
         entries: {
           "clawops-agent": {
             enabled: true,
@@ -153,20 +194,12 @@ export class FaultStack {
             hooks: { allowConversationAccess: true },
           },
           "fault-driver": { enabled: true },
-          ...(this.channelEnabled ? { telegram: { enabled: true } } : {}),
+          ...(this.channelEnabled
+            ? { [this.channelName]: { enabled: true } }
+            : {}),
         },
       },
-      ...(this.channelEnabled
-        ? {
-            channels: {
-              telegram: {
-                enabled: true,
-                botToken: this.telegramToken,
-                accounts: { default: {} },
-              },
-            },
-          }
-        : {}),
+      ...(this.channelEnabled ? channelConfig : {}),
     };
     writeFileSync(this.paths.config, `${JSON.stringify(config, null, 2)}\n`);
   }
@@ -294,7 +327,11 @@ export class FaultStack {
   }
 
   /** Deliver one outbound message through a real channel plugin. */
-  async sendChannelMessage({ channel = "telegram", target = "123456789", text = "ClawOps e2e channel drill" } = {}) {
+  async sendChannelMessage({
+    channel = "feishu",
+    target = channel === "feishu" ? "oc_e2e_invalid" : "123456789",
+    text = "ClawOps e2e channel drill",
+  } = {}) {
     log(`channel send via ${channel}`);
     return runCommand(
       [

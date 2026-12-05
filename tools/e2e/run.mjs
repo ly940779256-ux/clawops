@@ -42,7 +42,8 @@ const settings = {
   confirm: Boolean(options.confirm),
   failures: Number(options.failures ?? 5),
   skill: String(options.skill ?? "daily-report"),
-  channel: String(options.channelName ?? "telegram"),
+  channel: String(options.channelName ?? "feishu"),
+  feishuPlugin: options.feishuPlugin ? String(options.feishuPlugin) : undefined,
   waitSeconds: Number(options.waitSeconds ?? 330),
   childSeconds: Number(options.childSeconds ?? 90),
   skillTimeoutMs: Number(options.skillTimeout ?? 120) * 1000,
@@ -336,7 +337,9 @@ Options:
   --child-seconds <n>      How long the sub-agent stays busy before pausing (default 90)
   --failures <n>           fault_probe failures before the turn ends (default 5)
   --skill <name>           Skill name reported by fault_probe (default daily-report)
-  --channel-name <name>    Channel used for the channel fault (default telegram)
+  --channel-name <name>    Channel used for the channel fault (default feishu)
+  --feishu-plugin <path>   Installed @openclaw/feishu extension directory
+                            (default tools/env/runtime/state/extensions/feishu)
   --require-cloud          Fail if the cloud API cannot confirm the task
   --keep                   Keep the generated OpenClaw home and logs
   --help                   Show this help
