@@ -30,6 +30,36 @@ $openclaw = (Get-Command "openclaw.cmd" -ErrorAction SilentlyContinue).Source
 if (-not $openclaw) {
   throw "OpenClaw is not installed. Install OpenClaw $expectedVersion, then retry."
 }
+$script:LastOpenClawExit = 0
+function Invoke-OpenClaw {
+  param([string[]]$Arguments)
+  $previous = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try {
+    & $openclaw @Arguments
+    $script:LastOpenClawExit = $LASTEXITCODE
+  } finally {
+    $ErrorActionPreference = $previous
+  }
+}
+function Wait-GatewayStopped {
+  param([int]$Port, [int]$TimeoutSec = 15)
+  $deadline = (Get-Date).AddSeconds($TimeoutSec)
+  while ((Get-Date) -lt $deadline) {
+    $client = [System.Net.Sockets.TcpClient]::new()
+    $open = $false
+    try {
+      $open = $client.ConnectAsync("127.0.0.1", $Port).Wait(300) -and $client.Connected
+    } catch {
+      $open = $false
+    } finally {
+      $client.Dispose()
+    }
+    if (-not $open) { return $true }
+    Start-Sleep -Milliseconds 700
+  }
+  return $false
+}
 $version = (& $openclaw --version | Out-String)
 if ($version -notmatch [Regex]::Escape($expectedVersion)) {
   throw "ClawOps requires OpenClaw $expectedVersion; found: $($version.Trim())"
@@ -52,25 +82,27 @@ if (-not $InstanceToken) {
   throw "InstanceToken is required."
 }
 
-& $openclaw plugins inspect clawops-agent --json *> $null
-if ($LASTEXITCODE -ne 0) {
+Invoke-OpenClaw @("plugins", "inspect", "clawops-agent", "--json") *> $null
+if ($script:LastOpenClawExit -ne 0) {
   Write-Host "[clawops] Stopping the Gateway so the plugin installer gets offline state ownership ..."
-  & $openclaw gateway stop *> $null
-  if ($LASTEXITCODE -ne 0) {
+  Invoke-OpenClaw @("gateway", "stop", "--force") *> $null
+  if ($script:LastOpenClawExit -ne 0) {
     Write-Host "[clawops] Gateway was not running or could not be stopped; continuing."
   }
-  Start-Sleep -Seconds 3
+  if (-not (Wait-GatewayStopped -Port $GatewayPort)) {
+    Write-Host "[clawops] Gateway port $GatewayPort is still open; continuing anyway."
+  }
 
   $installed = $false
   for ($attempt = 1; $attempt -le 3 -and -not $installed; $attempt++) {
     Write-Host "[clawops] Installing the companion plugin (attempt $attempt) ..."
-    & $openclaw plugins install --link $pluginDir --force --accept-capabilities
-    if ($LASTEXITCODE -eq 0) {
+    Invoke-OpenClaw @("plugins", "install", "--link", $pluginDir, "--force", "--accept-capabilities")
+    if ($script:LastOpenClawExit -eq 0) {
       $installed = $true
     } else {
       Write-Host "[clawops] Plugin install failed; waiting for the Gateway to release state ownership ..."
-      & $openclaw gateway stop *> $null
-      Start-Sleep -Seconds 3
+      Invoke-OpenClaw @("gateway", "stop", "--force") *> $null
+      $null = Wait-GatewayStopped -Port $GatewayPort
     }
   }
   if (-not $installed) { throw "Companion plugin installation failed" }
@@ -98,11 +130,23 @@ $pluginPatch = @{
   }
 } | ConvertTo-Json -Depth 10 -Compress
 
-$pluginPatch | & $openclaw config patch --stdin
+$previous = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+try {
+  $pluginPatch | & $openclaw config patch --stdin
+} finally {
+  $ErrorActionPreference = $previous
+}
 if ($LASTEXITCODE -ne 0) { throw "ClawOps plugin configuration failed" }
 
 if (-not $SkipValidation) {
-  & $openclaw config validate
+  $previous = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try {
+    & $openclaw config validate
+  } finally {
+    $ErrorActionPreference = $previous
+  }
   if ($LASTEXITCODE -ne 0) { throw "OpenClaw config validation failed" }
 }
 

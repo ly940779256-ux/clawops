@@ -87,9 +87,17 @@ try {
     $openclaw = (Get-Command "openclaw.cmd" -ErrorAction SilentlyContinue).Source
     if ($openclaw) {
       Write-Host "[clawops] Restarting the OpenClaw Gateway ..."
-      & $openclaw gateway restart
-      if ($LASTEXITCODE -ne 0) {
-        Write-Warning "Automatic restart failed. Run: openclaw gateway restart"
+      $restartPrevious = $ErrorActionPreference
+      $ErrorActionPreference = "Continue"
+      try {
+        & $openclaw gateway restart
+        if ($LASTEXITCODE -ne 0) {
+          Write-Warning "Automatic restart failed. Run: openclaw gateway restart"
+        }
+      } catch {
+        Write-Warning "Automatic restart failed: $($_.Exception.Message)"
+      } finally {
+        $ErrorActionPreference = $restartPrevious
       }
     } else {
       Write-Warning "openclaw.cmd was not found on PATH. Run: openclaw gateway restart"
