@@ -144,6 +144,8 @@ The connector probes `127.0.0.1:18789` by default. Add `-GatewayPort <port>` to 
 > [!IMPORTANT]
 > The instance token is shown once. Rotate it from the Onboard page if lost; rotation invalidates the old token immediately.
 > The current connector is distributed with the source repository. A standalone installer remains on the roadmap.
+>
+> When upgrading from the legacy schema, instances without an owner are not assigned automatically and unpaired sidecars are rejected. Create a new onboarding instance and run the connector on the original machine.
 
 | Service | URL |
 |---|---|
