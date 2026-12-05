@@ -22,6 +22,11 @@ versioning; pre-1.0 releases may change contracts between minor versions.
 
 ### Fixed
 
+- `rollback_config` falls back to `last-good.json` when no distinct snapshot is
+  available, and starts the Gateway from a valid configuration instead of
+  failing with "no usable snapshot".
+- A historical failed repair no longer pins an otherwise healthy instance to
+  `critical`; only open tasks and live probes affect instance status.
 - Plugin installation now stops the Gateway first and retries up to three times,
   because OpenClaw requires exclusive offline state ownership for
   `plugins install`. The installer restarts the Gateway afterwards.

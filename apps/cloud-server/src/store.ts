@@ -248,11 +248,7 @@ export class CloudStore {
       const faultStatus = statusForFault(signature.kind);
       if (rank(faultStatus) > rank(status)) status = faultStatus;
     }
-    const failed = this.queryOne(
-      "SELECT task_id FROM tasks WHERE instance_id = ? AND status = 'failed' LIMIT 1",
-      instance.instance_id,
-    );
-    if (open.length > 0 || failed) return status;
+    if (open.length > 0) return status;
     if (!gatewayOk) return "critical";
     const channels = parseJson<{ ok: boolean }[]>(instance.channels_json, []);
     if (channels.some((channel) => !channel.ok)) return "warn";

@@ -55,13 +55,6 @@ async function waitForGateway(
   return false;
 }
 
-async function restoreUsableConfig(config: SidecarConfig): Promise<string> {
-  const snapshot = latestUsableSnapshot(config);
-  if (!snapshot) throw new Error("没有可用的配置快照");
-  restoreSnapshot(config, snapshot);
-  return snapshot;
-}
-
 async function validateConfig(
   config: SidecarConfig,
 ): Promise<{ ok: boolean; detail: string }> {
@@ -208,14 +201,30 @@ async function rollbackConfig(
   startedAt: number,
 ): Promise<RepairOutcome> {
   const checks: VerificationCheck[] = [];
-  try {
-    await restoreUsableConfig(config);
-    checks.push({ name: "配置回滚", ok: true, detail: "使用最近可用快照" });
-  } catch (error) {
+  const snapshot = lastGoodConfigPath(config) ?? latestUsableSnapshot(config);
+  if (snapshot) {
+    try {
+      restoreSnapshot(config, snapshot);
+      checks.push({ name: "配置回滚", ok: true, detail: "使用最近可用快照" });
+    } catch (error) {
+      checks.push({
+        name: "配置回滚",
+        ok: false,
+        detail: error instanceof Error ? error.message : "配置恢复失败",
+      });
+      return finish(startedAt, false, "配置回滚失败", checks, false);
+    }
+  } else if (inspectOpenClawConfig(config).valid) {
+    checks.push({
+      name: "配置回滚",
+      ok: true,
+      detail: "配置有效，无需回滚",
+    });
+  } else {
     checks.push({
       name: "配置回滚",
       ok: false,
-      detail: error instanceof Error ? error.message : "没有可用快照",
+      detail: "配置不是合法 JSON，且没有可用快照",
     });
     return finish(startedAt, false, "配置回滚失败", checks, false);
   }

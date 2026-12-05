@@ -379,3 +379,29 @@ test("notification-only faults stay active until recovery and never create repai
   assert.equal((store.listInstances()[0] as any).status, "online");
   assert.equal((store.stats() as any).cases_total, 0);
 });
+
+test("a historical failed repair does not pin a healthy instance", () => {
+  const { store, db } = fixture();
+  const instanceId = "i-failed-history";
+  store.ingestEvent(heartbeat(instanceId));
+  db.prepare(
+    "UPDATE instances SET status = 'critical' WHERE instance_id = ?",
+  ).run(instanceId);
+  db.prepare(
+    `INSERT INTO tasks (task_id, instance_id, signature_json, status, created_ts, updated_ts)
+     VALUES (?, ?, ?, 'failed', ?, ?)`,
+  ).run(
+    "t-failed-history",
+    instanceId,
+    JSON.stringify({
+      fingerprint: "gateway_down:gateway:process-exit",
+      kind: "gateway_down",
+      subject: "gateway",
+      detail: "gateway exited",
+    }),
+    1,
+    1,
+  );
+  store.ingestEvent(heartbeat(instanceId));
+  assert.equal((store.listInstances()[0] as any).status, "online");
+});
