@@ -102,8 +102,8 @@ export function OnboardPage() {
     if (
       !window.confirm(
         t(
-          "重置后旧令牌会立即失效，已连接的边车需要重新接入。确定继续吗？",
-          "Resetting immediately invalidates the old token and requires reconnecting the sidecar. Continue?",
+          "重置后旧令牌立即失效，正在运行的边车会失去连接；需要重启 OpenClaw Gateway 才会使用新令牌。确定继续吗？",
+          "Resetting immediately invalidates the old token and disconnects the running sidecar. Restart the OpenClaw Gateway to apply the new token. Continue?",
         ),
       )
     ) {
@@ -280,6 +280,12 @@ export function OnboardPage() {
                   {t(
                     "令牌只显示这一次。丢失后请在下方实例列表中重置。",
                     "The token is shown only once. Reset it from the instance list below if lost.",
+                  )}
+                </div>
+                <div>
+                  {t(
+                    "重置令牌后需要重启 Gateway，边车才会使用新令牌。",
+                    "After resetting the token, restart the Gateway so the sidecar picks it up.",
                   )}
                 </div>
                 <div>

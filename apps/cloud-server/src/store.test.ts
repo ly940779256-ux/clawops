@@ -405,3 +405,39 @@ test("a historical failed repair does not pin a healthy instance", () => {
   store.ingestEvent(heartbeat(instanceId));
   assert.equal((store.listInstances()[0] as any).status, "online");
 });
+
+test("recovery closes a task that is waiting for confirmation", () => {
+  const { store, db } = fixture();
+  const instanceId = "i-recovery-pending";
+  store.ingestEvent(heartbeat(instanceId));
+  db.prepare(
+    `INSERT INTO tasks (task_id, instance_id, fingerprint, signature_json, status, created_ts, updated_ts)
+     VALUES (?, ?, ?, ?, 'pending_confirm', ?, ?)`,
+  ).run(
+    "t-pending-recovery",
+    instanceId,
+    "gateway_down:gateway:process-exit",
+    JSON.stringify({
+      fingerprint: "gateway_down:gateway:process-exit",
+      kind: "gateway_down",
+      subject: "gateway",
+      detail: "gateway exited",
+    }),
+    1,
+    1,
+  );
+  store.ingestEvent({
+    ...base(instanceId),
+    type: "recovery",
+    severity: "info",
+    payload: {
+      fingerprint: "gateway_down:gateway:process-exit",
+      detail: "gateway is back",
+      attributes: {},
+    },
+  } as UplinkEvent);
+  assert.equal(
+    (store.taskDetail("t-pending-recovery") as any).status,
+    "recovered",
+  );
+});

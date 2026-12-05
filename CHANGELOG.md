@@ -25,6 +25,11 @@ versioning; pre-1.0 releases may change contracts between minor versions.
 - `rollback_config` falls back to `last-good.json` when no distinct snapshot is
   available, and starts the Gateway from a valid configuration instead of
   failing with "no usable snapshot".
+- A recovery event now also closes tasks waiting for confirmation, so a stale
+  card cannot pin the instance status after the Gateway is healthy again.
+- The onboarding installer stops the Gateway before applying the plugin config
+  and verifies the persisted value, avoiding a false failure when the live
+  Gateway cannot apply the patch.
 - A historical failed repair no longer pins an otherwise healthy instance to
   `critical`; only open tasks and live probes affect instance status.
 - Plugin installation now stops the Gateway first and retries up to three times,

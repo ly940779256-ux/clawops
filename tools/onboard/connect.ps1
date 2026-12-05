@@ -131,6 +131,10 @@ $pluginPatch = @{
   }
 } | ConvertTo-Json -Depth 10 -Compress
 
+Write-Host "[clawops] Stopping the Gateway before applying configuration ..."
+Invoke-OpenClaw @("gateway", "stop", "--force") *> $null
+$null = Wait-GatewayStopped -Port $GatewayPort
+
 $previous = $ErrorActionPreference
 $ErrorActionPreference = "Continue"
 try {
@@ -138,7 +142,19 @@ try {
 } finally {
   $ErrorActionPreference = $previous
 }
-if ($LASTEXITCODE -ne 0) { throw "ClawOps plugin configuration failed" }
+if ($LASTEXITCODE -ne 0) {
+  $verified = $false
+  $previous = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try {
+    $readBack = & $openclaw config get plugins.entries.clawops-agent.config.instanceId 2>$null
+    $verified = ($LASTEXITCODE -eq 0) -and (("$readBack").Trim() -match [Regex]::Escape($InstanceId))
+  } finally {
+    $ErrorActionPreference = $previous
+  }
+  if (-not $verified) { throw "ClawOps plugin configuration failed" }
+  Write-Warning "Configuration was written but not applied live; the Gateway restart will load it."
+}
 
 if (-not $SkipValidation) {
   $previous = $ErrorActionPreference

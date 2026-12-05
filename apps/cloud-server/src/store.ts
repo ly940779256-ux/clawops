@@ -535,7 +535,7 @@ export class CloudStore {
   ): void {
     const rows = this.query(
       `SELECT * FROM tasks WHERE instance_id = ? AND fingerprint = ?
-       AND status IN ('diagnosing','notified')`,
+       AND status IN ('detected','diagnosing','pending_confirm','notified')`,
       event.instance_id,
       event.payload.fingerprint,
     );
