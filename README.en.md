@@ -80,7 +80,9 @@ OpenClaw users should not need to diagnose Gateway exits, corrupt JSON, expired 
 ## How it works
 
 <p align="center">
-  <img src="./docs/architecture.svg" alt="ClawOps architecture: plugin, independent sidecar, cloud control plane, and console" width="100%">
+  <a href="./docs/clawops-business-modules.en.html">
+    <img src="./docs/architecture.en.svg" alt="ClawOps business module architecture: core repair loop, five extended monitors, authorization, and case learning" width="100%">
+  </a>
 </p>
 
 ```text

@@ -79,7 +79,9 @@
 ## 工作原理
 
 <p align="center">
-  <img src="./docs/architecture.svg" alt="ClawOps 端云架构：插件、独立边车、云端管理面与控制台" width="100%">
+  <a href="./docs/clawops-business-modules.html">
+    <img src="./docs/architecture.svg" alt="ClawOps 业务模块架构：核心故障闭环、五类扩展监测、授权与病例学习" width="100%">
+  </a>
 </p>
 
 ```text
