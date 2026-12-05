@@ -24,7 +24,7 @@
   </a>
   <img alt="OpenClaw 2026.12.1" src="https://img.shields.io/badge/OpenClaw-2026.12.1-FF7A45?style=flat-square">
   <img alt="Node.js 22.19+" src="https://img.shields.io/badge/Node.js-%E2%89%A522.19-339933?style=flat-square&logo=nodedotjs&logoColor=white">
-  <img alt="71 tests passing" src="https://img.shields.io/badge/tests-71%2F71-2EA44F?style=flat-square">
+  <img alt="74 tests passing" src="https://img.shields.io/badge/tests-74%2F74-2EA44F?style=flat-square">
   <img alt="Contract v2" src="https://img.shields.io/badge/contract-v2-071421?style=flat-square">
   <img alt="Local-first" src="https://img.shields.io/badge/design-local--first-0B6E99?style=flat-square">
 </p>
@@ -39,9 +39,9 @@
 </p>
 
 > [!WARNING]
-> ClawOps is currently an unauthenticated, single-tenant pre-event build. Run it only on
-> localhost or a trusted LAN. Never expose the cloud service, console, confirmation page,
-> or loopback-only sidecar to the public internet.
+> ClawOps now provides account sessions and per-instance access tokens, but it does not yet
+> include TLS, SSO, rate limiting, or public-deployment hardening. Run it only on localhost
+> or a trusted LAN, and never expose the loopback-only sidecar to the public internet.
 
 ## Why ClawOps
 
@@ -58,8 +58,9 @@ OpenClaw users should not need to diagnose Gateway exits, corrupt JSON, expired 
 
 | Layer | What it provides |
 |---|---|
+| **Accounts and onboarding** | Signup, login, instance ownership, one-time tokens and rotation, plus an end-user onboarding wizard |
 | **OpenClaw plugin** | 14 typed hooks across tools, sub-agents, model calls, messaging, agent runs, and Cron lifecycles; metadata goes only to the local sidecar |
-| **Independent sidecar** | Active Gateway, config, and channel probes; redaction; durable FIFO outbox; command acks; healthy snapshots; post-repair verification |
+| **Independent sidecar** | Authenticated outbound access with a per-instance token; active Gateway, config, and channel probes; redaction; durable FIFO outbox; command acks; healthy snapshots; post-repair verification |
 | **Confirmed repairs** | Four runbooks for channel reconnect, config rollback and restart, skill disablement, and sub-agent termination — all require user approval |
 | **Local diagnosis** | Pi agent with the user's own model credentials; honest template fallback when the model is unavailable or invalid |
 | **Cloud control plane** | SQLite events, task state machine, command leases and redelivery, case aggregation, rule distillation, and audit APIs |
@@ -117,9 +118,9 @@ Extended monitoring does not fabricate repair cases. Detection thresholds and ev
 npm install
 ```
 
-### Run locally
+### Start the platform
 
-Open three terminals:
+Open two terminals:
 
 ```powershell
 # Terminal 1: real cloud service
@@ -127,18 +128,28 @@ npm run dev:cloud
 
 # Terminal 2: responsive console
 npm run dev:console
-
-# Terminal 3: disposable isolated OpenClaw; never touches ~/.openclaw
-.\tools\env\up.ps1 -Reset
 ```
 
-On macOS / Linux, use `./tools/env/up.sh --reset`.
+Open <http://127.0.0.1:5173> and create an account on first use.
+
+### Connect OpenClaw
+
+1. Sign in, open **Onboard**, and create an instance.
+2. The console displays a setup command containing a one-time instance token.
+3. On the OpenClaw machine, run that command from the ClawOps repository root.
+4. Run `openclaw gateway restart`. The plugin starts the sidecar and the instance normally becomes online within 15 seconds.
+
+The connector probes `127.0.0.1:18789` by default. Add `-GatewayPort <port>` to the command if the Gateway uses a different port.
+
+> [!IMPORTANT]
+> The instance token is shown once. Rotate it from the Onboard page if lost; rotation invalidates the old token immediately.
+> The current connector is distributed with the source repository. A standalone installer remains on the roadmap.
 
 | Service | URL |
 |---|---|
-| Console | <http://127.0.0.1:5173> |
+| Console and login | <http://127.0.0.1:5173> |
 | Cloud API | <http://127.0.0.1:4100> |
-| Isolated Gateway | <http://127.0.0.1:18790> |
+| User Gateway | <http://127.0.0.1:18789> |
 | Sidecar health | <http://127.0.0.1:18791/health> |
 
 <details>
@@ -165,7 +176,7 @@ docker compose up -d
 ```text
 ghcr.io/ly940779256-ux/clawops/cloud-server:latest
 ghcr.io/ly940779256-ux/clawops/mock-server:latest
-sha256:f4b31963b4eb44b149bbbccc87b668765d16371c7879e0b330afca3c74e7ecce
+sha256:eeea06d71de8a553f60bf87e11447a580d00e0e4de435e27c14b739cb96a4f6d
 ```
 
 Docker covers the cloud service and simulator only. The sidecar always runs on the user's machine.
@@ -188,7 +199,7 @@ Five additional monitors were validated against real breakage and recovery in th
 
 ```bash
 npm run typecheck   # six workspaces
-npm test            # 71 independent tests
+npm test            # 74 independent tests
 npm run build       # production console build
 npm audit           # dependency audit
 ```
@@ -202,15 +213,16 @@ npm audit           # dependency audit
 - **Data stays local.** Model keys, raw chats, full configuration, and snapshots never leave the machine. Egress uses allowlisted fields and redaction.
 - **Repairs require confirmation.** Detection and diagnosis can run automatically; only user-approved cards can trigger side effects.
 - **Cases are not training data.** “Self-improvement” means retrieval, success-rate statistics, and rule distillation — not model weights.
-- **There is no authentication yet.** Use localhost or a trusted LAN only. Static console hosting also needs SPA fallback.
+- **Access is authenticated; public hardening is not complete.** The console uses an HttpOnly session cookie, while each sidecar uses a hashed, per-instance Bearer token. Cross-user data and task confirmation enforce ownership.
+- **TLS, SSO, and rate limiting are still missing.** Use localhost or a trusted LAN only. Static console hosting also needs SPA fallback.
 - **Test images contain a private key.** Keep `openclaw-test` private, rotate the model key after the event, and never publish the image or credentials.
 
 ## Status and roadmap
 
 | Status | Scope |
 |---|---|
-| **Complete** | Real end-to-end path, four repair loops, five extended monitors, responsive console, tests, private images |
-| **Next hardening** | Authentication and multi-tenancy, packaged sidecar installer, continuous supervision and single-instance lock, static-hosting SPA fallback |
+| **Complete** | Account login, onboarding wizard, one-time tokens, per-user isolation, real repair loops, responsive console, tests, private images |
+| **Next hardening** | Standalone sidecar installer, TLS/SSO/rate limiting, continuous supervision and single-instance lock, static-hosting SPA fallback |
 | **Known boundaries** | A genuinely expired channel credential requires user reauthorization; some upgrade paths still need non-host-managed acceptance |
 
 ## Contributing
@@ -225,6 +237,7 @@ Never commit model keys, channel credentials, runtime state, personal absolute p
 |---|---|
 | [Project handbook](docs/ClawOps-项目主手册.md) | Product, contracts, architecture, detection, repair, and operations |
 | [Acceptance record](docs/验收记录-2026-12-04.md) | Four scenarios, extended monitors, task evidence, and limitations |
+| [Onboarding connector](tools/onboard/README.md) | Install the plugin, bind instance identity, and connect to the cloud |
 | [Real-fault drills](tools/e2e/README.md) | Reproducible OpenClaw fault scenarios |
 | [Isolated environment](tools/env/README.md) | Demo instance, plugin installation, and fault switches |
 | [ADR 0001](docs/decisions/0001-sidecar-guardian-and-case-library.md) | Why the sidecar and case library exist |

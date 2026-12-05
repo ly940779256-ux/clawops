@@ -4,6 +4,7 @@ param(
   [string]$SidecarUrl = "http://127.0.0.1:18791",
   [string]$CloudUrl = "http://127.0.0.1:4100",
   [string]$InstanceId = "demo-01",
+  [string]$InstanceToken = $env:CLAWOPS_INSTANCE_TOKEN,
   [switch]$Reset
 )
 
@@ -63,18 +64,24 @@ if ($LASTEXITCODE -ne 0) {
   if ($LASTEXITCODE -ne 0) { throw "Companion plugin installation failed" }
 }
 
+$pluginConfig = @{
+  sidecarUrl = $SidecarUrl
+  sidecarEntry = (Join-Path $repoRoot "apps\sidecar\src\index.ts")
+  cloudUrl = $CloudUrl
+  gatewayUrl = "http://127.0.0.1:$Port"
+  instanceId = $InstanceId
+  reportEnabled = $true
+}
+if ($InstanceToken) {
+  $pluginConfig.instanceToken = $InstanceToken
+}
+
 $pluginPatch = @{
   plugins = @{
     entries = @{
       "clawops-agent" = @{
         enabled = $true
-        config = @{
-          sidecarUrl = $SidecarUrl
-          sidecarEntry = (Join-Path $repoRoot "apps\sidecar\src\index.ts")
-          cloudUrl = $CloudUrl
-          instanceId = $InstanceId
-          reportEnabled = $true
-        }
+        config = $pluginConfig
         hooks = @{
           allowConversationAccess = $true
         }
@@ -95,6 +102,7 @@ Write-Host "  Gateway : http://127.0.0.1:$Port/"
 Write-Host "  Instance: $InstanceId"
 Write-Host "  Sidecar : $SidecarUrl"
 Write-Host "  Cloud   : $CloudUrl"
+Write-Host "  Paired  : $(if ($InstanceToken) { 'yes' } else { 'no (run the onboarding command first)' })"
 Write-Host "  Config  : $configPath"
 Write-Host "  Stop    : Ctrl+C"
 Write-Host ""

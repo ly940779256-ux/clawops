@@ -80,6 +80,19 @@ const TABLES_SQL = `
     detail_json TEXT,
     ts INTEGER NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS users (
+    user_id TEXT PRIMARY KEY,
+    username TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
+    password_salt TEXT NOT NULL,
+    created_ts INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    created_ts INTEGER NOT NULL,
+    expires_ts INTEGER NOT NULL
+  );
 `;
 
 const INDEXES_SQL = `
@@ -89,6 +102,10 @@ const INDEXES_SQL = `
   CREATE INDEX IF NOT EXISTS idx_cases_fingerprint
     ON cases (fingerprint, created_ts);
   CREATE INDEX IF NOT EXISTS idx_audit_task ON audit_logs (task_id, id);
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username
+    ON users (username COLLATE NOCASE);
+  CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions (user_id);
+  CREATE INDEX IF NOT EXISTS idx_instances_user ON instances (user_id);
 `;
 
 function columnExists(
@@ -120,6 +137,10 @@ export function migrate(db: Database.Database): void {
     ensureColumn(db, "instances", "sidecar_json", "TEXT");
     ensureColumn(db, "instances", "boot_id", "TEXT");
     ensureColumn(db, "instances", "last_seq", "INTEGER NOT NULL DEFAULT 0");
+    ensureColumn(db, "instances", "user_id", "TEXT");
+    ensureColumn(db, "instances", "display_name", "TEXT NOT NULL DEFAULT ''");
+    ensureColumn(db, "instances", "token_hash", "TEXT");
+    ensureColumn(db, "instances", "token_rotated_ts", "INTEGER");
 
     ensureColumn(db, "events", "boot_id", "TEXT NOT NULL DEFAULT ''");
     ensureColumn(db, "events", "source", "TEXT NOT NULL DEFAULT 'sidecar'");
@@ -153,6 +174,6 @@ export function migrate(db: Database.Database): void {
       )
     `);
     db.exec(INDEXES_SQL);
-    db.pragma("user_version = 2");
+    db.pragma("user_version = 3");
   })();
 }

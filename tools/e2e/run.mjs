@@ -59,9 +59,9 @@ const results = [];
 const failures = [];
 let cloudSeen = false;
 
-log(`scenario=${requested} instance=${settings.instanceId} cloud=${settings.cloudUrl}`);
-
 try {
+  await stack.provisionCloudIdentity();
+  log(`scenario=${requested} instance=${stack.instanceId} cloud=${settings.cloudUrl}`);
   stack.prepare({ channel: requested === "all" || requested === "channel" });
 
   if (requested === "config") {

@@ -24,7 +24,7 @@
   </a>
   <img alt="OpenClaw 2026.12.1" src="https://img.shields.io/badge/OpenClaw-2026.12.1-FF7A45?style=flat-square">
   <img alt="Node.js 22.19+" src="https://img.shields.io/badge/Node.js-%E2%89%A522.19-339933?style=flat-square&logo=nodedotjs&logoColor=white">
-  <img alt="71 tests passing" src="https://img.shields.io/badge/tests-71%2F71-2EA44F?style=flat-square">
+  <img alt="74 tests passing" src="https://img.shields.io/badge/tests-74%2F74-2EA44F?style=flat-square">
   <img alt="Contract v2" src="https://img.shields.io/badge/contract-v2-071421?style=flat-square">
   <img alt="Local-first" src="https://img.shields.io/badge/design-local--first-0B6E99?style=flat-square">
 </p>
@@ -39,8 +39,8 @@
 </p>
 
 > [!WARNING]
-> ClawOps 目前是无鉴权、单租户的赛前工程版本，仅适用于本机或可信局域网。
-> 云端、控制台和确认页不得直接暴露公网，边车只能监听 `127.0.0.1`。
+> ClawOps 已提供账号会话与每实例接入令牌，但尚无 TLS、SSO、限流和公网部署加固。
+> 当前仍只适用于本机或可信局域网，边车只能监听 `127.0.0.1`。
 
 ## 为什么需要 ClawOps
 
@@ -57,8 +57,9 @@
 
 | 模块 | 能力 |
 |---|---|
+| **账号与接入** | 注册登录、实例归属、一次性令牌与令牌轮换，以及普通用户接入向导 |
 | **OpenClaw 插件** | 14 个 typed hooks，覆盖工具、子 agent、模型调用、消息收发、agent run 与 Cron 生命周期；只向本机边车转发元数据 |
-| **独立边车** | Gateway、配置、渠道主动探测；脱敏、持久化 outbox、命令 ack、健康快照与修复后自检 |
+| **独立边车** | Gateway、配置、渠道主动探测；带实例令牌出站，脱敏、持久化 outbox、命令 ack、健康快照与修复后自检 |
 | **受控修复** | 渠道重连、配置回滚重启、禁用技能、终止子 agent 四条 runbook，全部要求用户确认 |
 | **本地诊断** | Pi agent + 用户自己的模型凭据；无 Key、超时或输出不合契约时如实降级为模板 |
 | **云端管理面** | SQLite 事件、任务状态机、命令租约与重投、病例聚合、规则蒸馏、审计查询 |
@@ -116,9 +117,9 @@
 npm install
 ```
 
-### 本地启动
+### 启动平台
 
-分别打开三个终端：
+分别打开两个终端：
 
 ```powershell
 # 终端 1：真实云端
@@ -126,18 +127,28 @@ npm run dev:cloud
 
 # 终端 2：响应式控制台
 npm run dev:console
-
-# 终端 3：一次性隔离 OpenClaw，不读写默认 ~/.openclaw
-.\tools\env\up.ps1 -Reset
 ```
 
-macOS / Linux 使用 `./tools/env/up.sh --reset`。
+打开 <http://127.0.0.1:5173>，首次使用时创建账号。
+
+### 接入 OpenClaw
+
+1. 登录后进入 **接入**，填写实例名称并创建接入身份。
+2. 页面会显示一条只展示一次的接入命令，其中包含实例 ID 和接入令牌。
+3. 在运行 OpenClaw 的电脑上，从 ClawOps 仓库根目录执行这条命令。
+4. 执行 `openclaw gateway restart`。插件加载后会自动拉起边车，实例通常在 15 秒内变为在线。
+
+接入脚本默认探测 `127.0.0.1:18789`。Gateway 使用其他端口时，在命令末尾追加 `-GatewayPort <端口>`。
+
+> [!IMPORTANT]
+> 接入令牌只显示一次，丢失后可在“接入”页面重置。重置会立即使旧令牌失效。
+> 当前接入脚本随源码仓库分发；独立安装包仍在产品化路线中。
 
 | 服务 | 地址 |
 |---|---|
-| 控制台 | <http://127.0.0.1:5173> |
+| 控制台与登录 | <http://127.0.0.1:5173> |
 | 云端 API | <http://127.0.0.1:4100> |
-| 隔离 Gateway | <http://127.0.0.1:18790> |
+| 用户 Gateway | <http://127.0.0.1:18789> |
 | 边车健康检查 | <http://127.0.0.1:18791/health> |
 
 <details>
@@ -171,7 +182,7 @@ ghcr.io/ly940779256-ux/clawops/mock-server:latest
 当前 manifest digest：
 
 ```text
-sha256:f4b31963b4eb44b149bbbccc87b668765d16371c7879e0b330afca3c74e7ecce
+sha256:eeea06d71de8a553f60bf87e11447a580d00e0e4de435e27c14b739cb96a4f6d
 ```
 
 Docker 只覆盖云端与模拟器，边车必须运行在用户机器上。
@@ -194,7 +205,7 @@ Docker 只覆盖云端与模拟器，边车必须运行在用户机器上。
 
 ```bash
 npm run typecheck   # 六个 workspace
-npm test            # 71 个独立测试
+npm test            # 74 个独立测试
 npm run build       # 控制台生产构建
 npm audit           # 依赖审计
 ```
@@ -208,15 +219,16 @@ npm audit           # 依赖审计
 - **数据留在用户端。** 模型 Key、聊天原文、完整配置与快照不上传；出端字段经过白名单和正则脱敏。
 - **修复必须确认。** 检测和诊断可自动进行，有副作用的动作只能来自用户确认的卡片。
 - **病例不做训练。** “自进化”指历史检索、成功率统计和规则蒸馏，不更新模型权重。
-- **当前没有鉴权。** 仅限本机或可信局域网；静态控制台部署还需要配置 SPA fallback。
+- **接入已鉴权，公网尚未加固。** 控制台使用 HttpOnly 会话 Cookie，边车使用按实例签发、只存哈希的 Bearer 令牌；跨用户数据和任务确认均校验归属。
+- **尚无 TLS、SSO 和限流。** 仅限本机或可信局域网；静态控制台部署还需要配置 SPA fallback。
 - **测试镜像含私有 Key。** `openclaw-test` 必须保持私有，赛后轮换模型 Key，禁止公开镜像或凭据。
 
 ## 项目状态与路线
 
 | 状态 | 内容 |
 |---|---|
-| **已完成** | 真实主链路、四场景修复闭环、五类扩展监测、响应式控制台、测试与私有镜像 |
-| **后续加固** | 登录与多租户、边车正式安装包、持续看护与单实例锁、静态部署 SPA fallback |
+| **已完成** | 账号登录、实例接入向导、一次性令牌、按用户隔离、真实修复闭环、响应式控制台、测试与私有镜像 |
+| **后续加固** | 边车独立安装包、TLS/SSO/限流、持续看护与单实例锁、静态部署 SPA fallback |
 | **已知边界** | 渠道凭据真正过期时需用户重新授权；部分升级链路仍需非 host-managed 环境验收 |
 
 ## 参与贡献
@@ -231,6 +243,7 @@ npm audit           # 依赖审计
 |---|---|
 | [项目主手册](docs/ClawOps-项目主手册.md) | 产品、契约、架构、检测、修复与运维细节 |
 | [真实验收记录](docs/验收记录-2026-12-04.md) | 四场景、扩展监测、任务证据与限制 |
+| [本机接入脚本](tools/onboard/README.md) | 安装插件、写入实例身份并连接云端 |
 | [真实故障驱动](tools/e2e/README.md) | 可重复的 OpenClaw 故障演练 |
 | [隔离环境说明](tools/env/README.md) | 演示实例、插件安装与故障开关 |
 | [架构决策 0001](docs/decisions/0001-sidecar-guardian-and-case-library.md) | 为什么需要独立边车与病例库 |

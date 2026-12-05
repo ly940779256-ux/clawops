@@ -6,6 +6,7 @@ export interface SidecarConfig {
   sidecarUrl: string;
   gatewayUrl: string;
   instanceId: string;
+  instanceToken?: string;
   stateDir: string;
   openclawConfigPath: string;
   heartbeatMs: number;
@@ -42,6 +43,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): SidecarConfig 
     sidecarUrl: trimSlash(env.CLAWOPS_SIDECAR_URL ?? "http://127.0.0.1:18791"),
     gatewayUrl: trimSlash(env.CLAWOPS_GATEWAY_URL ?? "http://127.0.0.1:18790"),
     instanceId: env.CLAWOPS_INSTANCE_ID ?? "demo-01",
+    instanceToken: env.CLAWOPS_INSTANCE_TOKEN ?? "",
     stateDir: resolve(
       env.CLAWOPS_STATE_DIR ?? resolve(home, ".clawops", "sidecar"),
     ),

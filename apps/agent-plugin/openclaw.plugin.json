@@ -18,12 +18,20 @@
         "type": "string",
         "format": "uri"
       },
+      "gatewayUrl": {
+        "type": "string",
+        "format": "uri"
+      },
       "sidecarEntry": {
         "type": "string"
       },
       "instanceId": {
         "type": "string",
         "minLength": 1
+      },
+      "instanceToken": {
+        "type": "string",
+        "minLength": 16
       },
       "reportEnabled": {
         "type": "boolean",

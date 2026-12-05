@@ -50,9 +50,18 @@ async function fetchSimilar(
   fingerprint: string,
 ): Promise<SimilarResponse | null> {
   try {
+    const query = new URLSearchParams({
+      instance_id: config.instanceId,
+      fingerprint,
+    });
     const response = await fetch(
-      `${config.cloudUrl}/api/cases/similar?fingerprint=${encodeURIComponent(fingerprint)}`,
-      { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) },
+      `${config.cloudUrl}/api/cases/similar?${query.toString()}`,
+      {
+        headers: config.instanceToken
+          ? { authorization: `Bearer ${config.instanceToken}` }
+          : {},
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      },
     );
     if (!response.ok) return null;
     return (await response.json()) as SimilarResponse;

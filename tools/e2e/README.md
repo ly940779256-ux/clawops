@@ -182,7 +182,9 @@ when the drill finishes.
   scenarios and is not counted by the drills.
 - **Cloud optional.** Without a reachable cloud the sidecar keeps events in its
   outbox; the drills still confirm the fault but cannot show a task id. Use
-  `--require-cloud` when a task row is the acceptance criterion.
+  `--require-cloud` when a task row is the acceptance criterion. Against the real
+  cloud, each run creates a disposable user and a paired instance through the
+  onboarding API, then reuses that session cookie and instance token.
 - **No attach mode.** The drills always own their Gateway config because the
   fixture plugin, scripted provider and `toolSearch` setting must be present at
   startup. Pointing them at an already running demo Gateway would require

@@ -1108,6 +1108,64 @@ seed();
 export const app = new Hono();
 app.use("*", cors());
 
+const MOCK_USER = { user_id: "mock-user", username: "demo" };
+
+app.get("/api/meta", (c) =>
+  c.json({
+    cloud_url: `http://127.0.0.1:${Number(process.env.PORT ?? 4200)}`,
+    signup_enabled: true,
+  }),
+);
+app.get("/api/auth/me", (c) => c.json({ user: MOCK_USER }));
+app.post("/api/auth/signup", (c) => c.json({ user: MOCK_USER }));
+app.post("/api/auth/login", (c) => c.json({ user: MOCK_USER }));
+app.post("/api/auth/logout", (c) => c.json({ ok: true }));
+
+const mockCloudUrl = `http://127.0.0.1:${Number(process.env.PORT ?? 4200)}`;
+
+function mockOnboarding(instanceId: string, token: string) {
+  return {
+    instance: {
+      instance_id: instanceId,
+      display_name: "Offline simulator",
+      created_ts: nowSec(),
+    },
+    instance_token: token,
+    setup_command:
+      `powershell -ExecutionPolicy Bypass -File .\\tools\\onboard\\connect.ps1 ` +
+      `-CloudUrl "${mockCloudUrl}" -InstanceId "${instanceId}" -InstanceToken "${token}"`,
+  };
+}
+
+app.get("/api/onboarding/instances", (c) =>
+  c.json([...instances.values()].map((instance) => ({
+    instance_id: instance.instance_id,
+    display_name: "Offline simulator",
+    status: effectiveStatus(instance),
+    last_heartbeat_ts: instance.last_heartbeat_ts,
+    created_ts: instance.created_ts,
+    channels: instance.channels,
+    sidecar: instance.sidecar,
+    pending_tasks: 0,
+  }))),
+);
+
+app.post("/api/onboarding/instances", async (c) => {
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "invalid JSON body" }, 400);
+  }
+  const instanceId = `mock-${randomBytes(5).toString("hex")}`;
+  ensureInstance(instanceId);
+  return c.json(mockOnboarding(instanceId, `clw_mock_${randomBytes(16).toString("base64url")}`));
+});
+
+app.post("/api/instances/:id/token", (c) =>
+  c.json(mockOnboarding(c.req.param("id"), `clw_mock_${randomBytes(16).toString("base64url")}`)),
+);
+
 app.post("/api/events", async (c) => {
   let body: unknown;
   try {

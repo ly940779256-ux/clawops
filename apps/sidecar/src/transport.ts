@@ -122,11 +122,20 @@ export class Uplink {
     this.persist();
   }
 
+  private authHeaders(contentType = false): Record<string, string> {
+    return {
+      ...(contentType ? { "content-type": "application/json" } : {}),
+      ...(this.config.instanceToken
+        ? { authorization: `Bearer ${this.config.instanceToken}` }
+        : {}),
+    };
+  }
+
   private async send(event: UplinkEvent): Promise<boolean> {
     try {
       const response = await this.fetchImpl(`${this.config.cloudUrl}/api/events`, {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: this.authHeaders(true),
         body: JSON.stringify(event),
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
@@ -168,7 +177,10 @@ export class Uplink {
     try {
       const response = await this.fetchImpl(
         `${this.config.cloudUrl}/api/commands/pending?instance_id=${encodeURIComponent(this.config.instanceId)}`,
-        { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) },
+        {
+          headers: this.authHeaders(),
+          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        },
       );
       if (!response.ok) return null;
       const body = (await response.json()) as Command | null;
@@ -184,7 +196,7 @@ export class Uplink {
         `${this.config.cloudUrl}/api/commands/${encodeURIComponent(taskId)}/ack`,
         {
           method: "POST",
-          headers: { "content-type": "application/json" },
+          headers: this.authHeaders(true),
           body: JSON.stringify({
             command_id: commandId,
             instance_id: this.config.instanceId,

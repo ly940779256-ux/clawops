@@ -70,10 +70,12 @@
 | 响应式控制台与极简确认深链 | 完成，桌面/平板/手机实测 |
 | 真实故障接线 | 渠道、配置、技能、子 agent 四场景全部完成，见 [验收记录](验收记录-2026-12-04.md) |
 | 消息、Cron/队列、资源、升级、依赖五类扩展检测 | 已实现 `notified → recovered` |
-| 回归测试与 CI | 后端/单元 53、控制台 18，类型检查与依赖审计通过；真实故障驱动见 `tools/e2e` |
+| 账号、实例接入与令牌鉴权 | 完成；浏览器会话 Cookie，边车按实例 Bearer 令牌，控制台按用户隔离 |
+| 回归测试与 CI | 后端/单元 56、控制台 18，共 74 个独立测试；真实故障驱动见 `tools/e2e` |
 
-**真实链路已经可演示**：正式插件 → 边车 → 真实云端 → 控制台确认 → 边车修复。
-模拟器仍用于离线演示与契约回归，两者不得混为一谈。
+**真实链路已经可演示**：用户登录 → 创建实例并领取一次性令牌 → 本机接入脚本
+配置插件 → 边车持令牌上线 → 控制台确认 → 边车修复。模拟器仍用于离线演示与
+契约回归，两者不得混为一谈。
 
 ### 0.4 快速导航
 
@@ -192,6 +194,7 @@ clawops/
 │   └── console/                 响应式控制台与确认深链
 ├── tools/
 │   ├── mock-server/             契约模拟器（完整新闭环）
+│   ├── onboard/                 普通用户本机接入脚本
 │   ├── env/                     隔离 OpenClaw 环境与故障开关
 │   └── fixtures/openclaw-test/  可复现故障测试镜像
 ├── docs/
@@ -648,8 +651,11 @@ diagnosing → recovered
 
 ### 3.9 前端 API
 
-所有接口无鉴权（非目标），仅用于内网/演示。错误码：`400` 参数错误、`404`
-资源不存在、`409` 状态冲突。
+浏览器管理接口要求 `clawops_session` HttpOnly 会话 Cookie；边车事件、命令轮询、
+ack 与病例检索要求实例 Bearer 令牌。账号 API 为 `/api/auth/signup`、`/login`、
+`/logout`、`/me`，接入 API 为 `/api/onboarding/instances` 和
+`/api/instances/:id/token`。错误码增加 `401` 未认证；其余为 `400` 参数错误、
+`404` 资源不存在、`409` 状态冲突。用户只能读取和确认自己实例产生的数据。
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
@@ -706,10 +712,26 @@ diagnosing → recovered
 
 ### 4.1 数据表
 
-`apps/cloud-server/src/migrate.ts`，SQLite（WAL）。云端骨架负责建表与迁移，
-业务写入属于 T08。
+`apps/cloud-server/src/migrate.ts`，SQLite（WAL），当前 schema 版本为 `3`。
+密码使用随机 salt + `scrypt` 哈希；会话和实例令牌只保存 SHA-256 哈希。
+实例通过 `user_id` 归属账号，控制台查询与任务确认都校验该归属。
 
 ```sql
+CREATE TABLE users (
+  user_id TEXT PRIMARY KEY,
+  username TEXT NOT NULL,
+  password_hash TEXT NOT NULL,
+  password_salt TEXT NOT NULL,
+  created_ts INTEGER NOT NULL
+);
+
+CREATE TABLE sessions (
+  token_hash TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+  created_ts INTEGER NOT NULL,
+  expires_ts INTEGER NOT NULL
+);
+
 CREATE TABLE instances (
   instance_id TEXT PRIMARY KEY,
   last_heartbeat_ts INTEGER,
@@ -718,7 +740,11 @@ CREATE TABLE instances (
   sidecar_json TEXT,
   boot_id TEXT,
   last_seq INTEGER NOT NULL DEFAULT 0,
-  created_ts INTEGER NOT NULL
+  created_ts INTEGER NOT NULL,
+  user_id TEXT,
+  display_name TEXT NOT NULL DEFAULT '',
+  token_hash TEXT,
+  token_rotated_ts INTEGER
 );
 
 CREATE TABLE events (
@@ -800,6 +826,9 @@ CREATE TABLE audit_logs (
 
 ```sql
 CREATE UNIQUE INDEX idx_events_instance_boot_seq ON events (instance_id, boot_id, seq);
+CREATE UNIQUE INDEX idx_users_username ON users (username COLLATE NOCASE);
+CREATE INDEX idx_sessions_user ON sessions (user_id);
+CREATE INDEX idx_instances_user ON instances (user_id);
 CREATE INDEX idx_tasks_status ON tasks (status);
 CREATE INDEX idx_cases_fingerprint ON cases (fingerprint, created_ts);
 CREATE INDEX idx_audit_task ON audit_logs (task_id, id);
@@ -1412,6 +1441,9 @@ Pi 还读取 provider 自己的凭据环境变量，例如 `DEEPSEEK_API_KEY`。
 - **审计日志**：时间、实例、类型、摘要、详情抽屉；`ai_usage` 显示模型与金额。
 - **病例库**：按指纹聚合的样本量与成功率、最近病例、规则阶段
   （draft/active/retired）。
+- **登录与账号**：注册、登录、退出；控制台 API 使用 HttpOnly 会话 Cookie。
+- **接入向导**：创建归属当前用户的实例，一次性展示实例令牌和本机接入命令；
+  支持重置令牌让旧凭据立即失效。
 - **实例管理**：渠道健康、边车状态、接入信息、确认页二维码。
 - **确认页**：大字号卡片，两个至少 56px 高的按钮，明确写“修复会在你的机器上执行”。
 
@@ -1554,7 +1586,7 @@ Remove-Item $keyFile
 ```text
 ghcr.io/ly940779256-ux/clawops/cloud-server:latest
 ghcr.io/ly940779256-ux/clawops/mock-server:latest
-manifest: sha256:f4b31963b4eb44b149bbbccc87b668765d16371c7879e0b330afca3c74e7ecce
+manifest: sha256:eeea06d71de8a553f60bf87e11447a580d00e0e4de435e27c14b739cb96a4f6d
 ```
 
 ```bash
@@ -1566,7 +1598,10 @@ docker compose down
 ```
 
 - 镜像约 305 MB，Azure Linux Node 24，两阶段构建，非 root。
-- 云端首启建 v2 表；模拟器启动即可返回 56 条种子病例。
+- 云端首启建 v3 表；模拟器启动即可返回 56 条种子病例。
+- `CLAWOPS_PUBLIC_URL` 决定接入命令里展示的云端地址，部署时必须改成用户可访问地址。
+- HTTPS 部署设置 `CLAWOPS_SECURE_COOKIES=1`；关闭公开注册设置
+  `CLAWOPS_SIGNUP_DISABLED=1`；独立控制台域名需要配置 `CLAWOPS_CORS_ORIGIN`。
 - 边车**不在**兜底范围：必须跑在用户机器上。
 - Git Bash 下 `docker run -e CLAWOPS_DATA_DIR=/data` 会被路径转换，需
   `MSYS_NO_PATHCONV=1`（compose 不受影响）。
@@ -1579,7 +1614,7 @@ docker compose down
 | mock + 真实边车（`dev:sidecar`） | 探针检测、心跳、ack、诊断、outbox | 四类行为故障（无钩子） |
 | mock + 测试镜像 | 注入故障、驱动上报、完整闭环 | 正式插件链路 |
 | 云端 Docker + 控制台 | 镜像健康、真实 API 与响应式页面 | 用户机器上的边车与真实 Gateway |
-| 隔离环境 + 正式插件 + 真实云端 | 真实钩子、检测、诊断、确认、修复、自检与病例闭环 | 公网鉴权与生产部署加固 |
+| 隔离环境 + 正式插件 + 真实云端 | 登录、实例接入、真实钩子、检测、诊断、确认、修复、自检与病例闭环 | TLS、SSO、限流与公网部署加固 |
 
 ---
 
@@ -1593,7 +1628,8 @@ docker compose down
 - 用户界面：全功能响应式控制台、诊断卡片（含置信度）、审计页、病例库、极简确认深链，以及告警与恢复状态。
 - 场景 1–4 修复演示与场景 5–9 扩展检测均属于 MVP 交付范围；**场景 2 必须真实**，扩展场景只通知、不伪造自动修复。
 
-明确不做：多租户计费、完整 skill 归因、OTel、真实推送、登录权限系统、模型微调。
+明确不做：多租户计费、SSO/RBAC、完整 skill 归因、OTel、真实推送、模型微调，
+以及 4.2.7 的后续扩展场景。基础账号登录与按用户数据隔离已经实现。
 
 ### 9.2 现场任务
 
@@ -1678,7 +1714,7 @@ H12 后不加功能。任务超期 50% 立即降级，保场景 1–4 中的至�
 
 ```powershell
 npm run typecheck                 # 六个 workspace
-npm test                          # 18 个控制台测试 + 53 个后端/单元测试
+npm test                          # 18 个控制台测试 + 56 个后端/单元测试
 npm run build -w @clawops/console # 控制台生产构建
 npm run dev:mock                  # 模拟器 4200
 npm run dev:sidecar               # 边车 18791
@@ -1805,7 +1841,7 @@ Gateway 已死，插件也死了，边车仍能收到卡片、回滚配置、重
 
 ## 13. 非目标
 
-- 用户注册、登录、多租户与权限系统。
+- SSO、团队空间、角色权限、邀请与完整多租户管理。
 - 真实计费、支付与商业发布。
 - WebSocket 服务端实时推送。
 - 飞书/微信真实推送故障通知（确认页二维码替代）。
@@ -1932,4 +1968,7 @@ Gateway 已死，插件也死了，边车仍能收到卡片、回滚配置、重
 - 无历史病例时按故障指纹前缀检索通用规则；故障、守护与恢复事件属性统一脱敏。
 - Windows 隔离环境 `-Reset` 兼容插件 capture 长路径清理。
 - E2E 边车继承完整 `OPENCLAW_*` 隔离环境，避免修复器误拉默认实例；配置场景已复测通过。
-- 当前共有 53 个后端/单元测试与 18 个控制台测试，并配置 GitHub Actions。
+- 增加账号注册/登录、HttpOnly 会话、实例归属、一次性接入令牌与令牌轮换。
+- 云端按用户隔离实例、任务、事件、审计、病例和统计；边车请求必须携带实例 Bearer 令牌。
+- 增加控制台登录页、受保护路由和“接入 OpenClaw”向导，以及本机接入脚本 `tools/onboard/connect.ps1`。
+- 当前共有 56 个后端/单元测试与 18 个控制台测试（合计 74 个独立用例），并配置 GitHub Actions。

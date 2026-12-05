@@ -31,6 +31,8 @@ export type InstanceStatus =
 
 export interface InstanceView {
   instance_id: string;
+  display_name: string;
+  created_ts: number;
   status: InstanceStatus;
   last_heartbeat_ts: number | null;
   channels: { name: string; ok: boolean }[];
@@ -248,6 +250,8 @@ export function normalizeInstance(value: unknown): InstanceView {
     !Array.isArray(sidecarValue);
   return {
     instance_id: stringOf(row.instance_id),
+    display_name: stringOf(row.display_name),
+    created_ts: numberOr(row.created_ts),
     status: instanceStatusOf(row.status),
     last_heartbeat_ts: numberOrNull(row.last_heartbeat_ts),
     channels: arrayOf(row.channels).map((entry) => {

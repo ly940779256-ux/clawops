@@ -9,7 +9,7 @@ function columns(db: Database.Database, table: string): string[] {
   );
 }
 
-test("fresh databases receive the complete v2 schema", () => {
+test("fresh databases receive the complete v3 schema", () => {
   const db = new Database(":memory:");
   migrate(db);
   const tables = (
@@ -17,13 +17,24 @@ test("fresh databases receive the complete v2 schema", () => {
       name: string;
     }[]
   ).map((row) => row.name);
-  for (const table of ["instances", "events", "tasks", "cases", "rules", "audit_logs"]) {
+  for (const table of [
+    "instances",
+    "events",
+    "tasks",
+    "cases",
+    "rules",
+    "audit_logs",
+    "users",
+    "sessions",
+  ]) {
     assert.ok(tables.includes(table));
   }
   assert.ok(columns(db, "events").includes("boot_id"));
   assert.ok(columns(db, "cases").includes("engine"));
   assert.ok(columns(db, "tasks").includes("diagnose_deadline_ts"));
-  assert.equal(db.pragma("user_version", { simple: true }), 2);
+  assert.ok(columns(db, "instances").includes("user_id"));
+  assert.ok(columns(db, "instances").includes("token_hash"));
+  assert.equal(db.pragma("user_version", { simple: true }), 3);
   db.close();
 });
 

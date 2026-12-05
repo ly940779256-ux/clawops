@@ -19,6 +19,8 @@ import {
 function instance(overrides: Partial<InstanceView> = {}): InstanceView {
   return {
     instance_id: "i-1",
+    display_name: "Test instance",
+    created_ts: 1,
     status: "online",
     last_heartbeat_ts: 100,
     channels: [],

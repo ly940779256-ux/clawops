@@ -49,8 +49,10 @@ export function InstancesPage() {
       {error ? <ErrorNotice message={error} onRetry={refresh} /> : null}
       {!data && !error ? <LoadingNotice /> : null}
       {data && data.instances.length === 0 ? (
-        <Empty>
-          还没有实例接入。启动边车和插件并上报心跳后，实例会自动出现在这里。
+        <Empty
+          action={<TextLink to="/onboard">接入第一只龙虾</TextLink>}
+        >
+          还没有实例接入。创建接入实例并在本机执行命令后，它会自动出现在这里。
         </Empty>
       ) : null}
 
@@ -67,11 +69,16 @@ export function InstancesPage() {
           return (
             <Card key={instance.instance_id}>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex min-w-0 flex-wrap items-center gap-2">
-                  <span className="min-w-0 break-all font-mono text-base text-white">
+                <div className="min-w-0">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <span className="min-w-0 break-words text-base font-semibold text-white">
+                      {instance.display_name || instance.instance_id}
+                    </span>
+                    <StatusBadge status={instance.status} />
+                  </div>
+                  <div className="mt-1 break-all font-mono text-xs text-slate-400">
                     {instance.instance_id}
-                  </span>
-                  <StatusBadge status={instance.status} />
+                  </div>
                 </div>
                 <span className="text-xs tabular-nums text-slate-400">
                   最后心跳 {formatTime(instance.last_heartbeat_ts)}

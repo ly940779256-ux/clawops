@@ -7,7 +7,9 @@ interface ClawOpsPluginConfig {
   sidecarUrl?: string;
   sidecarEntry?: string;
   cloudUrl?: string;
+  gatewayUrl?: string;
   instanceId?: string;
+  instanceToken?: string;
   reportEnabled?: boolean;
   hookTimeoutMs?: number;
 }
@@ -310,7 +312,12 @@ function ensureSidecar(api: OpenClawPluginApi): void {
           ...process.env,
           CLAWOPS_SIDECAR_URL: config.sidecarUrl,
           CLAWOPS_CLOUD_URL: config.cloudUrl ?? "http://127.0.0.1:4100",
+          CLAWOPS_GATEWAY_URL:
+            config.gatewayUrl ?? "http://127.0.0.1:18790",
           CLAWOPS_INSTANCE_ID: config.instanceId ?? "demo-01",
+          ...(config.instanceToken
+            ? { CLAWOPS_INSTANCE_TOKEN: config.instanceToken }
+            : {}),
         },
       });
       closeSync(log);

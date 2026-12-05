@@ -9,6 +9,7 @@ services:
     environment:
       PORT: "4100"
       CLAWOPS_DATA_DIR: /data
+      CLAWOPS_PUBLIC_URL: ${CLAWOPS_PUBLIC_URL:-http://127.0.0.1:4100}
     volumes:
       - cloud-data:/data
     healthcheck:

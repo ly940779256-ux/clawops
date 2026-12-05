@@ -18,6 +18,26 @@ import {
 
 export type { AuditEntry, InstanceEvent, InstanceView, Stats, TaskDetail };
 
+export interface AuthUser {
+  user_id: string;
+  username: string;
+}
+
+export interface InstanceMeta {
+  cloud_url: string;
+  signup_enabled: boolean;
+}
+
+export interface OnboardingResult {
+  instance: {
+    instance_id: string;
+    display_name: string;
+    created_ts: number;
+  };
+  instance_token: string;
+  setup_command: string;
+}
+
 export class ApiError extends Error {
   constructor(
     public readonly status: number,
@@ -36,6 +56,11 @@ const SERVER_ERROR_MESSAGES: Record<string, string> = {
   "invalid task status": "任务状态筛选无效",
   "invalid rule stage": "规则阶段筛选无效",
   "invalid JSON body": "请求格式错误",
+  "authentication required": "登录已失效，请重新登录",
+  "invalid username or password": "用户名或密码错误",
+  "username is already registered": "该用户名已被注册",
+  "invalid instance token": "实例接入令牌无效",
+  "signup is disabled": "当前未开放注册",
 };
 
 function friendlyError(status: number, message: string | undefined): string {
@@ -54,7 +79,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
   let response: Response;
   try {
-    response = await fetch(path, { ...init, headers });
+    response = await fetch(path, {
+      ...init,
+      credentials: "same-origin",
+      headers,
+    });
   } catch {
     throw new ApiError(0, "无法连接云端服务，请确认服务已启动");
   }
@@ -63,6 +92,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     const body = (await response.json().catch(() => null)) as {
       error?: string;
     } | null;
+    if (response.status === 401 && path !== "/api/auth/me") {
+      window.dispatchEvent(new Event("clawops:unauthorized"));
+    }
     throw new ApiError(
       response.status,
       friendlyError(response.status, body?.error),
@@ -89,6 +121,39 @@ function limitOf(value: number, fallback: number): number {
 }
 
 export const api = {
+  meta: async (): Promise<InstanceMeta> =>
+    (await request<unknown>("/api/meta")) as InstanceMeta,
+  me: async (): Promise<AuthUser> => {
+    const result = await request<{ user: AuthUser }>("/api/auth/me");
+    return result.user;
+  },
+  signup: async (username: string, password: string): Promise<AuthUser> => {
+    const result = await request<{ user: AuthUser }>("/api/auth/signup", {
+      method: "POST",
+      body: JSON.stringify({ username, password }),
+    });
+    return result.user;
+  },
+  login: async (username: string, password: string): Promise<AuthUser> => {
+    const result = await request<{ user: AuthUser }>("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ username, password }),
+    });
+    return result.user;
+  },
+  logout: async (): Promise<void> => {
+    await request<unknown>("/api/auth/logout", { method: "POST" });
+  },
+  createInstance: async (name: string): Promise<OnboardingResult> =>
+    (await request<unknown>("/api/onboarding/instances", {
+      method: "POST",
+      body: JSON.stringify({ name }),
+    })) as OnboardingResult,
+  rotateInstanceToken: async (instanceId: string): Promise<OnboardingResult> =>
+    (await request<unknown>(
+      `/api/instances/${encodeURIComponent(instanceId)}/token`,
+      { method: "POST" },
+    )) as OnboardingResult,
   instances: async (): Promise<InstanceView[]> =>
     listOf(await request<unknown>("/api/instances"), normalizeInstance),
   stats: async (): Promise<Stats> =>

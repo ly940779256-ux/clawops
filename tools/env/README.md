@@ -33,7 +33,17 @@ The console is a separate process:
 npm run dev:console
 ```
 
-Open `http://127.0.0.1:5173` for the responsive console.
+Open `http://127.0.0.1:5173`, create an account, and use the **Onboard** page to
+create an owned instance. The generated `tools/onboard/connect.ps1` command
+targets the normal OpenClaw installation. For this isolated demo instance, pass
+the instance identity to the environment script instead:
+
+```powershell
+.\tools\env\up.ps1 -Reset -InstanceId <id> -InstanceToken <token>
+```
+
+The cloud rejects unpaired instances; the environment only prints `Paired: yes`
+when a token is present.
 
 ## Offline mock mode
 

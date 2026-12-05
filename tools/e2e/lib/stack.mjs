@@ -38,6 +38,8 @@ export class FaultStack {
     this.openclawBin = options.openclaw ?? "openclaw";
     this.workDir = resolve(options.workDir ?? join(tmpdir(), `clawops-e2e-${Date.now()}`));
     this.token = options.gatewayToken ?? `clawops-e2e-${randomBytes(8).toString("hex")}`;
+    this.instanceToken = options.instanceToken ?? "";
+    this.cloudCookie = "";
     this.channelName = options.channelName ?? options.channel ?? "feishu";
     this.telegramToken = options.telegramToken ?? DEFAULT_TELEGRAM_TOKEN;
     this.feishuPluginDir = resolve(
@@ -83,6 +85,58 @@ export class FaultStack {
 
   get outboxPath() {
     return join(this.paths.sidecarState, "outbox.jsonl");
+  }
+
+  /**
+   * Register a disposable owner and create a paired cloud instance.
+   * Simulator and offline targets do not expose the auth API, so they remain
+   * supported and simply run without a cloud token.
+   */
+  async provisionCloudIdentity() {
+    if (!this.cloudUrl || this.cloudUrl === "none") return false;
+    const meta = await fetchJson(`${this.cloudUrl}/api/meta`).catch(() => null);
+    if (!meta?.ok) return false;
+    const username = `e2e_${randomBytes(6).toString("hex")}`;
+    const password = randomBytes(24).toString("base64url");
+    const signup = await fetch(`${this.cloudUrl}/api/auth/signup`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ username, password }),
+    });
+    if (signup.status === 404 || signup.status === 403) return false;
+    if (!signup.ok) {
+      throw new Error(`cloud signup failed with HTTP ${signup.status}`);
+    }
+    const rawCookies =
+      typeof signup.headers.getSetCookie === "function"
+        ? signup.headers.getSetCookie()
+        : [signup.headers.get("set-cookie") ?? ""];
+    const cookie = rawCookies
+      .map((value) => value.split(";")[0])
+      .filter(Boolean)
+      .join("; ");
+    // Simulator auth is intentionally stateless and has no session cookie.
+    if (!cookie) return false;
+    this.cloudCookie = cookie;
+    const created = await fetch(`${this.cloudUrl}/api/onboarding/instances`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ name: `E2E ${this.instanceId}` }),
+    });
+    if (!created.ok) {
+      throw new Error(`cloud instance onboarding failed with HTTP ${created.status}`);
+    }
+    const body = await created.json();
+    if (
+      typeof body?.instance?.instance_id !== "string" ||
+      typeof body?.instance_token !== "string"
+    ) {
+      throw new Error("cloud onboarding returned an invalid response");
+    }
+    this.instanceId = body.instance.instance_id;
+    this.instanceToken = body.instance_token;
+    log(`cloud instance ${this.instanceId} paired for ${username}`);
+    return true;
   }
 
   prepare({ channel = false } = {}) {
@@ -188,7 +242,9 @@ export class FaultStack {
             enabled: true,
             config: {
               sidecarUrl: this.sidecarUrl,
+              gatewayUrl: this.gatewayUrl,
               instanceId: this.instanceId,
+              ...(this.instanceToken ? { instanceToken: this.instanceToken } : {}),
               reportEnabled: true,
             },
             hooks: { allowConversationAccess: true },
@@ -220,6 +276,9 @@ export class FaultStack {
       CLAWOPS_SIDECAR_URL: this.sidecarUrl,
       CLAWOPS_GATEWAY_URL: this.gatewayUrl,
       CLAWOPS_INSTANCE_ID: this.instanceId,
+      ...(this.instanceToken
+        ? { CLAWOPS_INSTANCE_TOKEN: this.instanceToken }
+        : {}),
       CLAWOPS_STATE_DIR: this.paths.sidecarState,
       CLAWOPS_OPENCLAW_CONFIG: this.paths.config,
     };
@@ -385,11 +444,22 @@ export class FaultStack {
     return events;
   }
 
+  cloudHeaders(extra = {}) {
+    return {
+      ...(this.cloudCookie ? { cookie: this.cloudCookie } : {}),
+      ...extra,
+    };
+  }
+
   /** Look for a fault event in the cloud API first, then in the sidecar outbox. */
   async findFault(kind, sinceMs) {
     if (this.cloudUrl !== "none") {
       try {
-        const response = await fetchJson(`${this.cloudUrl}/api/tasks`, {}, 3_000);
+        const response = await fetchJson(
+          `${this.cloudUrl}/api/tasks`,
+          { headers: this.cloudHeaders() },
+          3_000,
+        );
         if (response.ok && Array.isArray(response.body)) {
           const sinceSec = Math.floor(sinceMs / 1000) - 5;
           const task = response.body.find(
@@ -427,13 +497,17 @@ export class FaultStack {
     while (Date.now() < deadline) {
       const detail = await fetchJson(
         `${this.cloudUrl}/api/tasks/${encodeURIComponent(taskId)}`,
-        {},
+        { headers: this.cloudHeaders() },
         5_000,
       ).catch(() => null);
       if (detail?.ok && detail.body?.status === "pending_confirm") {
         const confirm = await fetchJson(
           `${this.cloudUrl}/api/tasks/${encodeURIComponent(taskId)}/confirm`,
-          { method: "POST", headers: { "content-type": "application/json" }, body: "{}" },
+          {
+            method: "POST",
+            headers: this.cloudHeaders({ "content-type": "application/json" }),
+            body: "{}",
+          },
           10_000,
         );
         if (confirm.ok) break;
@@ -450,7 +524,7 @@ export class FaultStack {
       async () => {
         const response = await fetchJson(
           `${this.cloudUrl}/api/tasks/${encodeURIComponent(taskId)}`,
-          {},
+          { headers: this.cloudHeaders() },
           5_000,
         ).catch(() => null);
         if (!response?.ok) return null;
@@ -464,7 +538,11 @@ export class FaultStack {
   async cloudReachable() {
     if (this.cloudUrl === "none") return false;
     try {
-      const response = await fetchJson(`${this.cloudUrl}/api/tasks`, {}, 2_000);
+      const response = await fetchJson(
+        `${this.cloudUrl}/api/tasks`,
+        { headers: this.cloudHeaders() },
+        2_000,
+      );
       return response.ok && Array.isArray(response.body);
     } catch {
       return false;

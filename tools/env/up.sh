@@ -21,6 +21,7 @@ PORT="${CLAWOPS_GATEWAY_PORT:-18790}"
 SIDECAR_URL="${CLAWOPS_SIDECAR_URL:-http://127.0.0.1:18791}"
 CLOUD_URL="${CLAWOPS_CLOUD_URL:-http://127.0.0.1:4100}"
 INSTANCE_ID="${CLAWOPS_INSTANCE_ID:-demo-01}"
+INSTANCE_TOKEN="${CLAWOPS_INSTANCE_TOKEN:-}"
 EXPECTED_VERSION="2026.12.1"
 RESET=0
 
@@ -65,7 +66,11 @@ if ! openclaw plugins inspect clawops-agent --json >/dev/null 2>&1; then
   openclaw plugins install --link "$PLUGIN_DIR" --force --accept-capabilities
 fi
 
-printf '%s' "{\"plugins\":{\"entries\":{\"clawops-agent\":{\"enabled\":true,\"config\":{\"sidecarUrl\":\"$SIDECAR_URL\",\"sidecarEntry\":\"$REPO_ROOT/apps/sidecar/src/index.ts\",\"cloudUrl\":\"$CLOUD_URL\",\"instanceId\":\"$INSTANCE_ID\",\"reportEnabled\":true},\"hooks\":{\"allowConversationAccess\":true}}}}}" |
+TOKEN_FIELD=""
+if [[ -n "$INSTANCE_TOKEN" ]]; then
+  TOKEN_FIELD=",\"instanceToken\":\"$INSTANCE_TOKEN\""
+fi
+printf '%s' "{\"plugins\":{\"entries\":{\"clawops-agent\":{\"enabled\":true,\"config\":{\"sidecarUrl\":\"$SIDECAR_URL\",\"sidecarEntry\":\"$REPO_ROOT/apps/sidecar/src/index.ts\",\"cloudUrl\":\"$CLOUD_URL\",\"gatewayUrl\":\"http://127.0.0.1:$PORT\",\"instanceId\":\"$INSTANCE_ID\"$TOKEN_FIELD,\"reportEnabled\":true},\"hooks\":{\"allowConversationAccess\":true}}}}}" |
   openclaw config patch --stdin
 
 openclaw plugins inspect clawops-agent --runtime --json >/dev/null
@@ -75,6 +80,7 @@ echo "[clawops] 环境已就绪"
 echo "  Gateway : http://127.0.0.1:$PORT/"
 echo "  Instance: $INSTANCE_ID"
 echo "  Sidecar : $SIDECAR_URL"
+echo "  Paired  : $(if [[ -n "$INSTANCE_TOKEN" ]]; then echo yes; else echo 'no (run the onboarding command first)'; fi)"
 echo "  Config  : $CONFIG_PATH"
 echo "  停止    : Ctrl+C"
 echo ""

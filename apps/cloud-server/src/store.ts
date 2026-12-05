@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomUUID, timingSafeEqual } from "node:crypto";
 import type Database from "better-sqlite3";
 import {
   ACTION_FOR_KIND,
@@ -146,6 +146,75 @@ export class CloudStore {
         instanceId,
       ),
     );
+  }
+
+  createInstance(
+    userId: string,
+    displayName: string,
+    tokenHash: string,
+  ): { instance_id: string; display_name: string; created_ts: number } {
+    let instanceId = "";
+    do {
+      instanceId = `claw-${randomUUID().replaceAll("-", "").slice(0, 10)}`;
+    } while (this.hasInstance(instanceId));
+    const created = this.now();
+    this.run(
+      `INSERT INTO instances
+       (instance_id, last_heartbeat_ts, status, channels_json, sidecar_json,
+        boot_id, last_seq, created_ts, user_id, display_name, token_hash, token_rotated_ts)
+       VALUES (?, NULL, 'offline', '[]', NULL, NULL, 0, ?, ?, ?, ?, ?)`,
+      instanceId,
+      created,
+      userId,
+      displayName,
+      tokenHash,
+      created,
+    );
+    return { instance_id: instanceId, display_name: displayName, created_ts: created };
+  }
+
+  rotateInstanceToken(
+    instanceId: string,
+    userId: string,
+    tokenHash: string,
+  ): boolean {
+    const result = this.run(
+      "UPDATE instances SET token_hash = ?, token_rotated_ts = ? WHERE instance_id = ? AND user_id = ?",
+      tokenHash,
+      this.now(),
+      instanceId,
+      userId,
+    );
+    return result.changes === 1;
+  }
+
+  authenticateInstance(instanceId: string, tokenHash: string): boolean {
+    const row = this.queryOne(
+      "SELECT token_hash FROM instances WHERE instance_id = ?",
+      instanceId,
+    );
+    if (!row || typeof row.token_hash !== "string") return false;
+    const expected = Buffer.from(row.token_hash, "utf8");
+    const actual = Buffer.from(tokenHash, "utf8");
+    return (
+      expected.length === actual.length && timingSafeEqual(expected, actual)
+    );
+  }
+
+  instanceOwner(instanceId: string): string | null {
+    const row = this.queryOne(
+      "SELECT user_id FROM instances WHERE instance_id = ?",
+      instanceId,
+    );
+    return typeof row?.user_id === "string" ? row.user_id : null;
+  }
+
+  private instanceOwnedBy(instanceId: string, userId: string): boolean {
+    return this.instanceOwner(instanceId) === userId;
+  }
+
+  private taskOwnedBy(task: Row, userId: string): boolean {
+    return this.instanceOwnedBy(String(task.instance_id), userId);
   }
 
   private instanceStatus(row: Row): string {
@@ -835,8 +904,14 @@ export class CloudStore {
     return null;
   }
 
-  listInstances(): unknown[] {
-    return this.query("SELECT * FROM instances").map((instance) => {
+  listInstances(userId?: string): unknown[] {
+    const rows = userId
+      ? this.query(
+          "SELECT * FROM instances WHERE user_id = ? ORDER BY created_ts DESC",
+          userId,
+        )
+      : this.query("SELECT * FROM instances ORDER BY created_ts DESC");
+    return rows.map((instance) => {
       const sidecar = parseJson(instance.sidecar_json, null);
       const pending = this.queryOne(
         `SELECT COUNT(*) AS count FROM tasks
@@ -845,8 +920,10 @@ export class CloudStore {
       );
       return {
         instance_id: instance.instance_id,
+        display_name: instance.display_name ?? "",
         status: this.instanceStatus(instance),
         last_heartbeat_ts: instance.last_heartbeat_ts,
+        created_ts: instance.created_ts,
         channels: parseJson(instance.channels_json, []),
         sidecar,
         pending_tasks: Number(pending?.count ?? 0),
@@ -854,8 +931,13 @@ export class CloudStore {
     });
   }
 
-  listEvents(instanceId: string, limit: number): unknown[] | null {
+  listEvents(
+    instanceId: string,
+    limit: number,
+    userId?: string,
+  ): unknown[] | null {
     if (!this.hasInstance(instanceId)) return null;
+    if (userId && !this.instanceOwnedBy(instanceId, userId)) return null;
     return this.query(
       "SELECT * FROM events WHERE instance_id = ? ORDER BY id DESC LIMIT ?",
       instanceId,
@@ -873,19 +955,29 @@ export class CloudStore {
     }));
   }
 
-  listTasks(status?: string): RepairTask[] {
-    const rows = status
-      ? this.query(
-          "SELECT * FROM tasks WHERE status = ? ORDER BY created_ts DESC",
-          status,
-        )
-      : this.query("SELECT * FROM tasks ORDER BY created_ts DESC");
+  listTasks(status?: string, userId?: string): RepairTask[] {
+    const conditions: string[] = [];
+    const params: unknown[] = [];
+    if (status) {
+      conditions.push("t.status = ?");
+      params.push(status);
+    }
+    if (userId) {
+      conditions.push("i.user_id = ?");
+      params.push(userId);
+    }
+    const where = conditions.length ? ` WHERE ${conditions.join(" AND ")}` : "";
+    const rows = this.query(
+      `SELECT t.* FROM tasks t JOIN instances i ON i.instance_id = t.instance_id${where} ORDER BY t.created_ts DESC`,
+      ...params,
+    );
     return rows.map((row) => this.toTask(row));
   }
 
-  taskDetail(taskId: string): unknown | null {
+  taskDetail(taskId: string, userId?: string): unknown | null {
     const row = this.taskRow(taskId);
     if (!row) return null;
+    if (userId && !this.taskOwnedBy(row, userId)) return null;
     const signature = parseJson<FaultSignature>(row.signature_json, {} as FaultSignature);
     return {
       ...this.toTask(row),
@@ -895,10 +987,12 @@ export class CloudStore {
     };
   }
 
-  confirm(taskId: string): StoreResult {
+  confirm(taskId: string, userId?: string): StoreResult {
     const transaction = this.db.transaction((): StoreResult => {
       const task = this.taskRow(taskId);
-      if (!task) return { ok: false, status: 404, error: "task not found" };
+      if (!task || (userId && !this.taskOwnedBy(task, userId))) {
+        return { ok: false, status: 404, error: "task not found" };
+      }
       if (task.status !== "pending_confirm") {
         return { ok: false, status: 409, error: "task is not pending confirmation" };
       }
@@ -922,10 +1016,12 @@ export class CloudStore {
     return transaction();
   }
 
-  reject(taskId: string): StoreResult {
+  reject(taskId: string, userId?: string): StoreResult {
     const transaction = this.db.transaction((): StoreResult => {
       const task = this.taskRow(taskId);
-      if (!task) return { ok: false, status: 404, error: "task not found" };
+      if (!task || (userId && !this.taskOwnedBy(task, userId))) {
+        return { ok: false, status: 404, error: "task not found" };
+      }
       if (task.status !== "pending_confirm") {
         return { ok: false, status: 409, error: "task is not pending confirmation" };
       }
@@ -1168,14 +1264,30 @@ export class CloudStore {
     return transaction();
   }
 
-  listAudit(instanceId: string | undefined, limit: number): unknown[] {
-    const rows = instanceId
-      ? this.query(
-          "SELECT * FROM audit_logs WHERE instance_id = ? ORDER BY id DESC LIMIT ?",
-          instanceId,
-          limit,
-        )
-      : this.query("SELECT * FROM audit_logs ORDER BY id DESC LIMIT ?", limit);
+  listAudit(
+    instanceId: string | undefined,
+    limit: number,
+    userId?: string,
+  ): unknown[] {
+    let rows: Row[];
+    if (instanceId) {
+      if (userId && !this.instanceOwnedBy(instanceId, userId)) return [];
+      rows = this.query(
+        "SELECT * FROM audit_logs WHERE instance_id = ? ORDER BY id DESC LIMIT ?",
+        instanceId,
+        limit,
+      );
+    } else if (userId) {
+      rows = this.query(
+        `SELECT a.* FROM audit_logs a
+         JOIN instances i ON i.instance_id = a.instance_id
+         WHERE i.user_id = ? ORDER BY a.id DESC LIMIT ?`,
+        userId,
+        limit,
+      );
+    } else {
+      rows = this.query("SELECT * FROM audit_logs ORDER BY id DESC LIMIT ?", limit);
+    }
     return rows.map((row) => ({
       id: row.id,
       instance_id: row.instance_id,
@@ -1191,14 +1303,24 @@ export class CloudStore {
     fingerprint: string | undefined,
     kind: string | undefined,
     limit: number,
+    userId?: string,
   ): CaseRecord[] {
+    const conditions: string[] = [];
+    const params: unknown[] = [];
+    if (fingerprint) {
+      conditions.push("c.fingerprint = ?");
+      params.push(fingerprint);
+    }
+    if (userId) {
+      conditions.push("i.user_id = ?");
+      params.push(userId);
+    }
+    const where = conditions.length ? ` WHERE ${conditions.join(" AND ")}` : "";
     let rows = this.query(
-      "SELECT * FROM cases ORDER BY created_ts DESC LIMIT ?",
+      `SELECT c.* FROM cases c JOIN instances i ON i.instance_id = c.instance_id${where} ORDER BY c.created_ts DESC LIMIT ?`,
+      ...params,
       Math.max(limit, 1000),
     );
-    if (fingerprint) {
-      rows = rows.filter((row) => row.fingerprint === fingerprint);
-    }
     if (kind) {
       rows = rows.filter(
         (row) => parseJson<FaultSignature>(row.signature_json, {} as FaultSignature).kind === kind,
@@ -1237,8 +1359,14 @@ export class CloudStore {
     };
   }
 
-  getCase(caseId: string): CaseRecord | null {
-    const row = this.queryOne("SELECT * FROM cases WHERE case_id = ?", caseId);
+  getCase(caseId: string, userId?: string): CaseRecord | null {
+    const row = this.queryOne(
+      userId
+        ? `SELECT c.* FROM cases c JOIN instances i ON i.instance_id = c.instance_id
+           WHERE c.case_id = ? AND i.user_id = ?`
+        : "SELECT * FROM cases WHERE case_id = ?",
+      ...(userId ? [caseId, userId] : [caseId]),
+    );
     return row ? this.toCase(row) : null;
   }
 
@@ -1249,17 +1377,31 @@ export class CloudStore {
     return rows;
   }
 
-  stats(): unknown {
-    const cases = this.queryOne("SELECT COUNT(*) AS count FROM cases");
+  stats(userId?: string): unknown {
+    const scope = userId
+      ? " JOIN instances i ON i.instance_id = c.instance_id WHERE i.user_id = ?"
+      : "";
+    const cases = this.queryOne(
+      `SELECT COUNT(*) AS count FROM cases c${scope}`,
+      ...(userId ? [userId] : []),
+    );
     const succeeded = this.queryOne(
-      "SELECT COUNT(*) AS count FROM cases WHERE outcome = 'succeeded'",
+      `SELECT COUNT(*) AS count FROM cases c${scope ? `${scope} AND c.outcome = 'succeeded'` : " WHERE c.outcome = 'succeeded'"}`,
+      ...(userId ? [userId] : []),
     );
     const signatures = this.queryOne(
-      "SELECT COUNT(DISTINCT fingerprint) AS count FROM cases",
+      `SELECT COUNT(DISTINCT c.fingerprint) AS count FROM cases c${scope}`,
+      ...(userId ? [userId] : []),
     );
     const rules = this.query("SELECT stage, COUNT(*) AS count FROM rules GROUP BY stage");
-    const tasks = this.queryOne("SELECT COUNT(*) AS count FROM tasks");
-    const faults = this.queryOne("SELECT COUNT(*) AS count FROM events WHERE type = 'fault'");
+    const tasks = this.queryOne(
+      `SELECT COUNT(*) AS count FROM tasks t JOIN instances i ON i.instance_id = t.instance_id${userId ? " WHERE i.user_id = ?" : ""}`,
+      ...(userId ? [userId] : []),
+    );
+    const faults = this.queryOne(
+      `SELECT COUNT(*) AS count FROM events e JOIN instances i ON i.instance_id = e.instance_id${userId ? " WHERE i.user_id = ? AND e.type = 'fault'" : " WHERE e.type = 'fault'"}`,
+      ...(userId ? [userId] : []),
+    );
     const total = Number(cases?.count ?? 0);
     return {
       cases_total: total,

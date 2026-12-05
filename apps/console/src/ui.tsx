@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
-import { Link, NavLink, Outlet } from "react-router-dom";
+import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import type { DiagnosisRisk } from "@clawops/contract";
 import { api, usePolling } from "./api";
+import { useAuth } from "./auth";
 import { STATUS_LABEL, formatPercent } from "./lib";
 
 const NAV = [
@@ -10,12 +11,15 @@ const NAV = [
   { to: "/audit", label: "审计" },
   { to: "/cases", label: "病例" },
   { to: "/instances", label: "实例" },
+  { to: "/onboard", label: "接入" },
 ];
 
 const FOCUS_RING =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 focus-visible:ring-offset-2 focus-visible:ring-offset-ink";
 
 export function Layout() {
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
   const { data: health, error: healthError } = usePolling(() => api.stats(), {
     intervalMs: 30000,
   });
@@ -74,13 +78,29 @@ export function Layout() {
                 本地部署 · 边车守护 · 病例自进化
               </div>
             </div>
-            <div
-              role="status"
-              aria-live="polite"
-              title="云端 API 连通状态"
-              className={`shrink-0 rounded-full border px-3 py-1 text-xs ${healthStyles}`}
-            >
-              {healthLabel}
+            <div className="flex shrink-0 items-center gap-2">
+              <span className="hidden max-w-32 truncate text-xs text-slate-300 sm:inline">
+                {user?.username}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  void logout().finally(() =>
+                    navigate("/login", { replace: true }),
+                  );
+                }}
+                className={`min-h-9 rounded-lg border border-line px-3 text-xs text-slate-300 transition hover:bg-white/5 ${FOCUS_RING}`}
+              >
+                退出
+              </button>
+              <div
+                role="status"
+                aria-live="polite"
+                title="云端 API 连通状态"
+                className={`shrink-0 rounded-full border px-3 py-1 text-xs ${healthStyles}`}
+              >
+                {healthLabel}
+              </div>
             </div>
           </header>
 
@@ -94,7 +114,7 @@ export function Layout() {
         aria-label="主导航"
         className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-panel/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
       >
-        <div className="grid grid-cols-5">
+        <div className="grid grid-cols-6">
           {NAV.map((item) => (
             <NavLink
               key={item.to}

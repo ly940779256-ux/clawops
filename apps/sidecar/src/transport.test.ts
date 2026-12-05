@@ -177,6 +177,36 @@ test("queued events survive a process restart", async (t) => {
   assert.equal(secondProcess.outboxDepth, 0);
 });
 
+test("cloud requests carry the instance bearer token", async (t) => {
+  const config = {
+    ...configFor(temporaryStateDir(t)),
+    instanceToken: "clw_test_instance_token",
+  };
+  const seen: { url: string; headers: Headers }[] = [];
+  const fetchImpl = (async (
+    url: unknown,
+    init?: { headers?: HeadersInit },
+  ) => {
+    seen.push({ url: String(url), headers: new Headers(init?.headers) });
+    return new Response(JSON.stringify({ ok: true, task_id: null }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  }) as typeof fetch;
+  const uplink = new Uplink(config, fetchImpl);
+  await uplink.post(heartbeat(uplink));
+  await uplink.pollCommand();
+  assert.equal(seen.length, 2);
+  assert.equal(
+    seen[0]?.headers.get("authorization"),
+    "Bearer clw_test_instance_token",
+  );
+  assert.equal(
+    seen[1]?.headers.get("authorization"),
+    "Bearer clw_test_instance_token",
+  );
+});
+
 test("events are persisted before the network request", async (t) => {
   const stateDir = temporaryStateDir(t);
   let persistedSeq: number | null = null;
