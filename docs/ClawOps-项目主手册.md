@@ -1368,6 +1368,8 @@ Pi 还读取 provider 自己的凭据环境变量，例如 `DEEPSEEK_API_KEY`。
         "enabled": true,
         "config": {
           "sidecarUrl": "http://127.0.0.1:18791",
+          "cloudUrl": "http://127.0.0.1:4100",
+          "sidecarEntry": "/absolute/path/to/apps/sidecar/src/index.ts",
           "instanceId": "demo-01",
           "reportEnabled": true,
           "hookTimeoutMs": 1500
@@ -1379,10 +1381,13 @@ Pi 还读取 provider 自己的凭据环境变量，例如 `DEEPSEEK_API_KEY`。
 }
 ```
 
-`schema` 在 `openclaw.plugin.json`：`sidecarUrl`、`instanceId` 必填，
+`schema` 在 `openclaw.plugin.json`：`sidecarUrl`、`instanceId` 必填。
+`cloudUrl` 可选，自动拉起边车时注入 `CLAWOPS_CLOUD_URL`，缺省回退
+`http://127.0.0.1:4100`；`sidecarEntry` 可选，但自动拉起时必须指向边车入口的绝对路径。
 `reportEnabled` 默认 `true`，`hookTimeoutMs` 默认 1500（100–10000）。
 
-插件**不持有** `cloudUrl`，也不持有模型 Key。
+插件正常钩子转发只访问本地边车，不直接访问云端；为自动拉起边车，可持有可选的
+`cloudUrl` 与 `sidecarEntry`，仅在创建边车子进程时注入对应配置。插件不持有模型 Key。
 
 ### 6.2 钩子清单与载荷
 
