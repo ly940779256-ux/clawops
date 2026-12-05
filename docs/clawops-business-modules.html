@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="dark light">
   <meta name="generator" content="archify 3.3.4">
   <meta name="archify-reader-contract" content="declared-wide-v1">
-  <title>ClawOps 业务模块架构图｜能力边界与协作</title>
+  <title>ClawOps 业务模块架构图｜当前实现与业务闭环</title>
   <script>
     // Resolve the theme before first paint so light-preference users don't
     // see a dark flash. The toolbar script below re-applies with UI state.
@@ -6228,19 +6228,19 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
            data-preset-badge-blueprint="蓝图 / 修订 01"
            data-preset-badge-editorial="编辑风格 / 现场笔记">
         <div class="pulse-dot"></div>
-        <h1>ClawOps 业务模块架构图｜能力边界与协作</h1>
+        <h1>ClawOps 业务模块架构图｜当前实现与业务闭环</h1>
       </div>
     </div>
 
-    <script id="archify-explanations-data" type="application/json">{"user":"查看故障卡片，理解发生了什么、影响是什么、建议如何处理以及修复风险，然后选择确认或拒绝。输入是云端展示的人话诊断和历史证据，输出是针对当前卡片动作与参数的授权决定；确认不会开放其他修复动作。","console":"面向桌面和手机展示实例状态、诊断卡片、风险等级、历史成功率、审计与病例。页面只渲染云端结论，不自行推断故障原因；用户可以查看详情并提交 confirm 或 reject。输入是云端查询 API 和任务状态，输出是用户的授权操作。控制台与确认页当前属于 T12，尚未实现。","gateway":"OpenClaw 的运行本体和插件信号来源。插件只把工具、子任务和模型调用的元数据转发到本机边车，不访问云端、不持有模型 Key，也不执行修复；边车的主动健康探针用于覆盖 Gateway 进程退出后插件无法工作的场景。当前插件发送存活事件，真实五类业务钩子注册属于 T04。","guardian":"边车的采集入口与可靠传输模块。它接收本地钩子和 Gateway 探针结果，生成统一故障指纹，对证据脱敏后上报 heartbeat 或 fault；上报失败时事件进入 outbox，云端恢复后按序重放。输入是本机元数据和健康状态，输出是脱敏事件，不上传聊天原文、日志原文或模型 Key。","diagnosis":"认领 diagnose 命令后，按故障指纹检索相似病例，组装样本量、成功率、最近病例、命中规则和置信度，再生成普通用户能理解的诊断卡片。当前可执行路径是病例检索加模板诊断；AI 生成属于 T06。相似病例查询失败时按零样本降级，不阻塞诊断，engine 会如实标记为 retrieval 或 template。","repair":"认领 repair 命令后，先保存本地配置快照，再执行用户确认卡片中的白名单动作，并对 Gateway、渠道、技能或子任务结果进行自检，最后回传 repair_result 和 verification。只有 ok 与 verification.ok 同时为真才算修复成功。当前已实现快照和如实失败的占位路径，真实 runbook 与完整自检属于 T07。","tasks":"云端的故障与任务控制核心。它按 instance_id、boot_id 和 seq 对事件去重，执行故障阈值与同指纹活动任务去重，推动 diagnosing、pending_confirm、executing、succeeded、failed、cancelled 等状态，并保存诊断证据、修复结果和审计链。当前完整行为由契约模拟器提供，真实云端业务实现属于 T08–T10。","authorization":"负责用户授权和至少一次的命令投递。边车轮询待办命令，轮询本身不改变状态；只有 ack 成功后才允许诊断或修复。confirm 仅接受 pending_confirm 任务并推进到 executing，reject 或 30 分钟超时则进入 cancelled。取消不会执行修复，也不会生成修复病例。真实云端命令与确认 API 属于 T09 和 T11。","learning":"按故障指纹沉淀修复病例，成功和失败都会记录。coach 聚合样本量、成功率、最佳动作与最近病例，为下一次诊断提供证据；同指纹、同动作达到样本量和成功率门槛后生成 draft，满足更高样本门槛后晋升 active。只有 active 规则参与诊断证据匹配，当前完整行为由模拟器实现。","contract":"定义三端共同使用的事件信封、故障指纹、任务状态机、诊断卡片、修复动作和 diagnose / repair 命令，避免插件、边车、云端各自解释业务语义。它是类型与规则契约，不是独立运行服务；修改契约时必须同步模拟器和所有使用方。当前共享契约 v2 已实现。"}</script>
+    <script id="archify-explanations-data" type="application/json">{"user":"查看故障卡片，理解发生了什么、影响是什么、建议如何处理以及修复风险，然后选择确认或拒绝。输入是云端展示的人话诊断和历史证据，输出是针对当前卡片动作与参数的授权决定。扩展异常只展示通知与恢复状态，不要求用户批准自动处置。","console":"已实现总览、任务、审计、病例和实例管理，并提供独立的极简确认深链。所有管理页面适配桌面、平板和手机，页面只渲染云端结论，不自行推断故障原因；同时展示修复任务以及扩展异常的通知与恢复状态。","gateway":"插件已注册 14 类 typed hooks，覆盖工具、子 agent、模型、消息和 Cron，只传 ID、状态、参数键与脱敏错误，不传消息正文。正常转发只访问本地边车；边车未运行时，可通过 sidecarEntry 和 cloudUrl 拉起 detached 子进程。插件不持有模型 Key，持续看护与单实例锁仍属于后续加固。","guardian":"覆盖渠道主动探测与发送结果、配置解析、Gateway 探针、工具失败计数、子 agent 生命周期与 token 增量五类原始故障。事件出端前统一脱敏，通过 heartbeat、fault、usage 等事件上报；Uplink 使用 FIFO outbox，首个补发失败即停止以保持顺序，并维护本地健康配置快照。","operational":"监测消息回复与投递、Cron 与队列、资源与性能、升级兼容、关键依赖五类扩展异常。只使用结构化钩子元数据、脱敏错误、只读 CLI 和连续采样窗口，产生 fault 与 recovery。扩展异常只诊断和通知，不自动补发、补跑、清理、升级或修改 Provider。","diagnosis":"认领 diagnose 命令后检索相似病例，组装样本量、成功率、最近病例、命中规则和置信度。AI 可用时使用 Pi 1.8 与 DeepSeek 生成契约卡片，空工具集和 beforeToolCall 默认拒绝保证诊断不执行动作；无 Key、超时或输出非法时静默降级模板。notify_only 使用模板卡片，不申请模型修复动作。","repair":"实现渠道重连、配置回滚重启、禁用技能、终止子任务四条真实 runbook。渠道修复优先使用 last-good 配置，配置回滚排除已知坏快照；执行后验证配置、Gateway、渠道、技能状态或子任务退出。只有 ok 与 verification.ok 同时为真才成功，notify_only 不进入此模块。","tasks":"真实云端基于 SQLite 和 CloudStore 提供事件校验、实例归属、代际与序号去重、十类故障检测、任务状态和审计。原始故障进入确认修复链；扩展异常诊断后进入 notified，同指纹 recovery 到达后进入 recovered。健康心跳不会误清除活动告警，通知任务不会生成修复病例。","authorization":"负责 confirm、reject 以及 diagnose / repair 命令的短轮询和认领。校验实例归属、command_id 与租约，ack 成功后才允许执行；租约到期按原 ID 重投，最多三次，耗尽转 failed 且不伪造修复病例。notify_only 不生成修复命令，用户确认只授权卡片中的四个副作用动作之一。","learning":"只从真实 repair_result 沉淀病例，已执行修复的失败样本也保留；通知任务和从未执行的命令耗尽不写病例。coach 聚合样本量、成功率、最佳动作与最近病例，达到门槛后生成 draft 并晋升 active，active 规则为后续诊断提供证据，不做模型权重训练。","contract":"统一定义十类故障、七类事件、诊断卡片、五条动作和任务状态机，新增 recovery、notify_only、notified 与 recovered，保证边车、云端、模拟器和控制台使用同一业务语义。它是类型与校验契约，不是独立运行服务；通知与恢复不会伪装成修复成功。"}</script>
 
-    <script id="archify-source-evidence-data" type="application/json">{"schemaVersion":1,"verified":true,"repository":{"url":"git@github.com:ly940779256-ux/clawops","revision":"622957b98ae3d8d4b16ce8b27a205ae2985104c1","shortRevision":"622957b","label":"ly940779256-ux/clawops","linkMode":"local-only"},"referenceCount":20,"nodes":{"user":[{"path":"docs/ClawOps-项目主手册.md","line":106,"endLine":120}],"console":[{"path":"docs/ClawOps-项目主手册.md","line":1175,"endLine":1214}],"gateway":[{"path":"docs/ClawOps-项目主手册.md","line":1143,"endLine":1171},{"path":"apps/agent-plugin/src/index.ts","line":88,"endLine":107}],"guardian":[{"path":"docs/ClawOps-项目主手册.md","line":951,"endLine":985},{"path":"apps/sidecar/src/transport.ts","line":120,"endLine":185}],"diagnosis":[{"path":"apps/sidecar/src/diagnose.ts","line":29,"endLine":77},{"path":"docs/ClawOps-项目主手册.md","line":987,"endLine":1001}],"repair":[{"path":"docs/ClawOps-项目主手册.md","line":1003,"endLine":1024},{"path":"apps/sidecar/src/repair.ts","line":13,"endLine":42}],"tasks":[{"path":"tools/mock-server/src/index.ts","line":563,"endLine":618},{"path":"tools/mock-server/src/index.ts","line":440,"endLine":503},{"path":"docs/ClawOps-项目主手册.md","line":448,"endLine":471}],"authorization":[{"path":"docs/ClawOps-项目主手册.md","line":485,"endLine":524},{"path":"tools/mock-server/src/index.ts","line":975,"endLine":1007},{"path":"tools/mock-server/src/index.ts","line":1020,"endLine":1107}],"learning":[{"path":"tools/mock-server/src/index.ts","line":238,"endLine":324},{"path":"docs/ClawOps-项目主手册.md","line":854,"endLine":898}],"contract":[{"path":"packages/contract/src/events.ts","line":121,"endLine":235},{"path":"packages/contract/src/tasks.ts","line":4,"endLine":113}]}}</script>
+    <script id="archify-source-evidence-data" type="application/json">{"schemaVersion":1,"verified":true,"repository":{"url":"git@github.com:ly940779256-ux/clawops","revision":"5c4e6a7d7f4d4470f01163cbe47e61a08c932ec0","shortRevision":"5c4e6a7","label":"ly940779256-ux/clawops","linkMode":"local-only"},"referenceCount":30,"nodes":{"user":[{"path":"docs/ClawOps-项目主手册.md","line":93,"endLine":124}],"console":[{"path":"apps/console/src/App.tsx","line":1,"endLine":27},{"path":"docs/ClawOps-项目主手册.md","line":149,"endLine":177}],"gateway":[{"path":"apps/agent-plugin/src/index.ts","line":28,"endLine":44},{"path":"apps/agent-plugin/src/index.ts","line":127,"endLine":282},{"path":"apps/agent-plugin/src/index.ts","line":284,"endLine":323}],"guardian":[{"path":"apps/sidecar/src/index.ts","line":86,"endLine":157},{"path":"apps/sidecar/src/index.ts","line":190,"endLine":355},{"path":"apps/sidecar/src/transport.ts","line":125,"endLine":199}],"operational":[{"path":"docs/ClawOps-项目主手册.md","line":899,"endLine":927},{"path":"docs/ClawOps-项目主手册.md","line":946,"endLine":1020},{"path":"apps/sidecar/src/operational.ts","line":335,"endLine":408}],"diagnosis":[{"path":"apps/sidecar/src/diagnose.ts","line":155,"endLine":263},{"path":"apps/sidecar/src/agent.ts","line":14,"endLine":45},{"path":"docs/decisions/0002-use-pi-for-sidecar-agent.md","line":24,"endLine":35}],"repair":[{"path":"docs/ClawOps-项目主手册.md","line":1203,"endLine":1218},{"path":"apps/sidecar/src/repair.ts","line":109,"endLine":349},{"path":"apps/sidecar/src/repair.ts","line":351,"endLine":378}],"tasks":[{"path":"apps/cloud-server/src/store.ts","line":350,"endLine":550},{"path":"apps/cloud-server/src/store.ts","line":728,"endLine":798},{"path":"docs/ClawOps-项目主手册.md","line":1107,"endLine":1122}],"authorization":[{"path":"apps/cloud-server/src/store.ts","line":964,"endLine":1169},{"path":"docs/ClawOps-项目主手册.md","line":510,"endLine":556},{"path":"apps/cloud-server/src/index.ts","line":95,"endLine":142}],"learning":[{"path":"apps/cloud-server/src/store.ts","line":274,"endLine":325},{"path":"apps/cloud-server/src/store.ts","line":551,"endLine":725},{"path":"docs/ClawOps-项目主手册.md","line":1024,"endLine":1068}],"contract":[{"path":"packages/contract/src/events.ts","line":8,"endLine":44},{"path":"packages/contract/src/events.ts","line":146,"endLine":210},{"path":"packages/contract/src/tasks.ts","line":8,"endLine":132}]}}</script>
     <script id="archify-i18n-data" type="application/json">{"locale":"zh-CN","messages":{"viewer.kind.frontend":"前端","viewer.kind.backend":"后端","viewer.kind.database":"数据库","viewer.kind.cloud":"云服务","viewer.kind.security":"安全","viewer.kind.messagebus":"消息总线","viewer.kind.external":"外部系统","viewer.kind.neutral":"中性","viewer.kind.node":"节点","viewer.kind.start":"开始","viewer.kind.active":"活动","viewer.kind.waiting":"等待","viewer.kind.decision":"决策","viewer.kind.success":"成功","viewer.kind.failure":"失败","viewer.toolbar.actions":"图表操作","viewer.diagnosis.button":"架构诊断","viewer.diagnosis.title":"架构诊断","viewer.diagnosis.local":"Archify 自带，在本机运行","viewer.diagnosis.starMapTitle":"环形星图","viewer.diagnosis.starMap":"用环形星图查看文件和函数之间的依赖关系。","viewer.diagnosis.modelTitle":"可旋转 3D 模型","viewer.diagnosis.model":"旋转 3D 模型，查看各模块是怎么连在一起的。","viewer.diagnosis.countsTitle":"组件问题数","viewer.diagnosis.counts":"在这张图上查看各组件的问题数，找出依赖最密集的区域、循环依赖，以及图中没画出的依赖。","viewer.diagnosis.findingsTitle":"源码与 AI 修复","viewer.diagnosis.findings":"每条发现都能点开查看对应的源码，也能交给 AI 作为修复任务。","viewer.diagnosis.ask":"对你的 AI 助手说：","viewer.diagnosis.prompt":"用 Archify 为当前项目生成架构图，并启动架构诊断","viewer.diagnosis.copy":"复制提示词","viewer.theme.toggle.title":"切换主题（T）","viewer.theme.toggle":"切换颜色主题","viewer.theme.dark":"深色","viewer.theme.light":"浅色","viewer.preset.choose.title":"选择视觉风格（S 循环切换）","viewer.preset.choose":"选择视觉风格","viewer.preset.style":"风格","viewer.preset.menu":"视觉风格","viewer.preset.identity":"视觉表达","viewer.preset.cycles":"循环切换","viewer.preset.classic":"经典","viewer.preset.classic.short":"经典","viewer.preset.classic.hint":"稳定的技术默认风格","viewer.preset.flow":"信号流","viewer.preset.flow.short":"流动","viewer.preset.flow.hint":"突出动态流向","viewer.preset.blueprint":"蓝图","viewer.preset.blueprint.hint":"工程评审","viewer.preset.editorial":"编辑风格","viewer.preset.editorial.hint":"适合发布与上线说明","viewer.preset.badge.signalFlow":"信号流","viewer.preset.badge.blueprint":"蓝图 / 修订 01","viewer.preset.badge.editorial":"编辑风格 / 现场笔记","viewer.preset.badge.editorialPlate":"ARCHIFY / 图版 04","viewer.preset.current":"当前视觉风格：{style}。选择视觉风格","viewer.motion.live":"动态","viewer.motion.still":"静态","viewer.motion.pause":"暂停动效","viewer.motion.resume":"恢复动效","viewer.motion.reduced":"已根据减少动态效果偏好暂停动效","viewer.motion.hidden":"页面不可见时已暂停动效","viewer.motion.yielding":"暂停动效；当前让位于{owner}","viewer.motion.yielding.title":"动态预览已启用 · 正在让位于{owner}","viewer.owner.route":"路径探测","viewer.owner.lens":"语义透镜","viewer.owner.relationship":"关系预览","viewer.owner.intent":"意图追踪","viewer.owner.focus":"语义聚焦","viewer.owner.legend":"图例预览","viewer.owner.reader":"读者交互","viewer.present.enter":"进入演示模式","viewer.present.enter.title":"演示模式（F）","viewer.present.exit":"退出演示模式","viewer.present.exit.title":"退出演示模式（F 或 Escape）","viewer.present.present":"演示","viewer.present.exit.label":"退出","viewer.export.button":"导出","viewer.export.button.title":"导出图表（E）","viewer.export.diagram":"导出图表","viewer.export.menu":"导出","viewer.export.subtitle":"便携、整洁的输出","viewer.export.share":"分享","viewer.export.shareCard":"分享卡片","viewer.export.routeShareCard":"路径分享卡片","viewer.export.reachShareCard":"可达范围分享卡片","viewer.export.copyDiagram":"复制图表","viewer.export.clipboardPng":"复制 PNG 到剪贴板","viewer.export.raster":"位图","viewer.export.image":"图像","viewer.export.lossless":"无损图像","viewer.export.compact":"紧凑图像","viewer.export.modern":"现代图像格式","viewer.export.vectorMotion":"矢量与动效","viewer.export.vectorMotion.heading":"矢量与动效","viewer.export.editable":"可编辑矢量图","viewer.export.svg.auto":"SVG · 自动","viewer.export.svg.auto.hint":"匹配宿主主题","viewer.export.svg.light":"SVG · 浅色","viewer.export.svg.light.hint":"始终浅色","viewer.export.svg.dark":"SVG · 深色","viewer.export.svg.dark.hint":"始终深色","viewer.export.motion6s":"6 秒动效","viewer.export.unsupported":"当前浏览器不支持","viewer.export.clipboardUnsupported":"当前浏览器不支持写入图片剪贴板","viewer.export.clipboardUnsupported.short":"此浏览器不支持写入图片剪贴板。","viewer.export.motionUnavailable":"当前浏览器无法录制动效","viewer.export.webmUnavailable":"当前浏览器不支持 WebM","viewer.export.failed":"导出失败：{message}","viewer.export.unknownVariant":"未知的分享卡片类型：{variant}","viewer.export.routeRequired":"请先追踪路径，再导出路径分享卡片","viewer.export.reachRequired":"请先追踪编写可达范围，再导出可达范围分享卡片","viewer.export.unknown":"未知错误","viewer.export.routeFailed":"路径分享卡片导出失败：{message}","viewer.export.reachFailed":"可达范围分享卡片导出失败：{message}","viewer.export.copyFailed":"复制失败：{message}","viewer.export.copiedPng":"已将 PNG 复制到剪贴板","viewer.export.downloadedRoute":"已下载路径分享卡片","viewer.export.downloadedReach":"已下载可达范围分享卡片","viewer.export.downloadedWebm":"已下载 WebM","viewer.export.recording":"正在录制 6 秒动效…","viewer.export.card.routeSummary.one":"路径：{source} → {target} · {count} 步","viewer.export.card.routeSummary.other":"路径：{source} → {target} · {count} 步","viewer.export.card.reachSummary":"从{origin}开始的编写{direction} · {nodes} · {links} · 最深 {hops}","viewer.export.card.node.one":"{count} 个节点","viewer.export.card.node.other":"{count} 个节点","viewer.export.card.link.one":"{count} 条连接","viewer.export.card.link.other":"{count} 条连接","viewer.export.card.hop.one":"{count} 跳","viewer.export.card.hop.other":"{count} 跳","viewer.export.card.routeBadge":"ARCHIFY · 路径 · {hops}","viewer.export.card.reachBadge":"ARCHIFY · {direction}可达范围","viewer.export.direction.upstream":"上游","viewer.export.direction.downstream":"下游","viewer.export.error.canvasUnavailable":"无法为{label}使用画布","viewer.export.error.contextUnavailable":"无法为{label}创建二维画布上下文","viewer.export.error.toBlobUnavailable":"{label}无法使用 canvas.toBlob","viewer.export.error.toBlobNull":"{label}的 canvas.toBlob 未返回数据","viewer.export.error.variantsCombined":"无法同时组合多种分享卡片类型","viewer.export.error.viewerState":"分享卡片导出无法移除临时 Viewer 状态","viewer.export.error.routeState":"路径卡片导出无法安全保留已解析路径","viewer.export.error.reachState":"可达范围卡片导出无法安全保留编写的可达范围","viewer.export.error.webmRequirements":"WebM 动效导出需要追踪动画及浏览器 MediaRecorder 支持","viewer.export.error.mediaRecorder":"MediaRecorder 录制失败","viewer.export.error.emptyWebm":"MediaRecorder 生成了空的 WebM","viewer.export.error.webmBackground":"无法为 WebM 导出加载 SVG 背景","viewer.guide.title":"探索此系统","viewer.focus.selectedNodes":"已选择 {count} 个节点","viewer.guide.eyebrow":"图表指南","viewer.guide.close":"关闭图表指南","viewer.guide.inspecting":"正在检查已编译语义","viewer.guide.actions":"图表探索操作","viewer.guide.find":"查找任意节点","viewer.guide.find.hint":"搜索标签、职责、类型和稳定 ID。","viewer.guide.route":"追踪路径","viewer.guide.route.aria":"追踪有向路径","viewer.guide.route.hint":"查看两个语义节点如何按编写方向连接。","viewer.guide.map":"查看完整系统","viewer.guide.map.hint":"打开带实时视口和稳定节点的语义雷达。","viewer.guide.lens":"比较语义类型","viewer.guide.lens.hint":"统计角色、显示流量并比较直接编写的连接。","viewer.guide.present":"进入演示模式","viewer.guide.present.hint":"让实时图表占满视口，同时不改变导出。","viewer.guide.shortcuts":"其他键盘快捷键","viewer.guide.shortcut.export":"导出","viewer.guide.shortcut.theme":"主题","viewer.guide.shortcut.style":"风格","viewer.guide.shortcut.reset":"重置","viewer.guide.shortcut.zoomIn":"放大","viewer.guide.shortcut.zoomOut":"缩小","viewer.guide.shortcut.close":"关闭","viewer.guide.credit":"觉得好用？在 GitHub 给 Archify 点个 Star","viewer.guide.star":"Star","viewer.feedback.label":"反馈与支持","viewer.feedback.tagline":"把你想理解、规划或分享的事，变成可以互动的可视化作品。","viewer.feedback.trigger":"反馈","viewer.feedback.issue":"提交 Issue","viewer.feedback.issueHint":"反馈问题或功能建议","viewer.feedback.email":"发邮件反馈","viewer.feedback.copyEmail":"复制邮箱地址","viewer.feedback.starPrompt":"如果 Archify 帮到了你","viewer.feedback.star":"点个 Star","viewer.feedback.starLabel":"在 GitHub 给 Archify 点 Star","viewer.feedback.starTitle":"在 GitHub 支持 Archify","viewer.feedback.starBody":"你的每一颗 Star，都是我们持续开源打磨的最大动力。","viewer.guide.facts":"{nodes} · {relationships}","viewer.guide.fact.node.one":"{count} 个语义节点","viewer.guide.fact.node.other":"{count} 个语义节点","viewer.guide.fact.relationship.one":"{count} 条关系","viewer.guide.fact.relationship.other":"{count} 条关系","viewer.guide.open":"打开图表指南","viewer.finder.title":"查找节点","viewer.finder.close":"关闭节点查找器","viewer.finder.placeholder":"搜索标签或 ID","viewer.finder.search":"搜索图表节点","viewer.finder.results":"图表节点","viewer.finder.empty":"没有匹配的节点","viewer.finder.result.focus":"聚焦{label}","viewer.finder.result.routeStart":"选择{label}作为路径起点","viewer.finder.result.routeTarget":"选择{label}作为路径终点，{links}","viewer.finder.status.empty":"没有匹配的节点","viewer.finder.status.count.one":"{count} 个匹配节点","viewer.finder.status.count.other":"{count} 个匹配节点","viewer.finder.noun.nodes":"个节点","viewer.finder.link.one":"{count} 条连接","viewer.finder.link.other":"{count} 条连接","viewer.finder.result.focus.one":"聚焦{label}，{count} 条相关连接","viewer.finder.result.focus.other":"聚焦{label}，{count} 条相关连接","viewer.finder.status.filtered":"{visible}/{available} {noun}","viewer.finder.status.all":"{available} {noun}","viewer.passport.eyebrow":"语义护照","viewer.passport.metadata":"节点元数据","viewer.passport.evidence":"已验证的源代码证据","viewer.passport.verified":"已验证来源","viewer.passport.verificationScope":"已按固定修订版本验证本地 Git 证据，未检查远程访问权限。","viewer.passport.payload":"载荷","viewer.passport.payload.role.request":"请求","viewer.passport.payload.role.response":"响应","viewer.passport.payload.role.flow":"数据流","viewer.passport.payload.diff":"新增 {added} · 删除 {removed} · 修改 {modified} · 未变 {unchanged}","viewer.passport.payload.unchanged":"{count} 个未变字段","viewer.passport.payload.sample":"示例载荷（只读）","viewer.passport.payload.after":"变更后的载荷（只读）","viewer.passport.payload.before":"变更前的载荷（只读）","viewer.passport.payload.field.added":"新增 {path}：{after}","viewer.passport.payload.field.removed":"删除 {path}：{before}","viewer.passport.payload.field.modified":"修改 {path}：{before} → {after}","viewer.passport.payload.field.unchanged":"{path}：{after}","viewer.passport.reach":"编写可达范围","viewer.passport.reach.trace":"追踪编写的可达性","viewer.passport.upstream":"上游","viewer.passport.downstream":"下游","viewer.passport.upstream.trace":"追踪上游编写可达性","viewer.passport.downstream.trace":"追踪下游编写可达性","viewer.passport.close":"关闭语义护照","viewer.passport.move":"移动语义护照。可拖动、使用方向键移动，或按 Home 恢复自动位置。","viewer.passport.copy":"复制链接","viewer.passport.copy.focus":"复制聚焦节点的链接","viewer.passport.relations":"关系","viewer.passport.relations.show":"显示关联关系","viewer.passport.relations.hide":"隐藏关联关系","viewer.passport.relations.list":"关联关系","viewer.passport.copyRelation":"复制关系","viewer.passport.copyNode":"复制节点","viewer.passport.copyPinned":"复制固定关系的链接","viewer.passport.copySource":"复制来源节点的链接","viewer.passport.copy.focused.success":"已复制聚焦节点链接","viewer.passport.copy.pinned.success":"已复制固定关系链接","viewer.passport.copy.focused.failed":"无法复制聚焦节点链接","viewer.passport.copy.pinned.failed":"无法复制固定关系链接","viewer.passport.relationship.none":"没有关联关系","viewer.passport.relationship.count.one":"{count} 条关系","viewer.passport.relationship.count.other":"{count} 条关系","viewer.passport.relationship.show.one":"显示 {count} 条关联关系","viewer.passport.relationship.show.other":"显示 {count} 条关联关系","viewer.passport.relationship.summary":"{out} 条出向 · {in} 条入向{loops}","viewer.passport.relationship.loops":" · {count} 条自环","viewer.passport.relationship.explorer":"直接关系浏览器","viewer.passport.relationship.help":"使用方向键浏览关系。按 Enter 或空格键固定详情；按 Escape 清除。","viewer.passport.relationship.loopsBack":"回环","viewer.passport.relationship.connectsTo":"连接到","viewer.passport.relationship.connectsFrom":"连接自","viewer.passport.relationship.pinned":"已固定关系 · {from} → {to} · {label}","viewer.passport.relationship.inspect":"检查第 {index}/{total} 条关系：{from} 到 {to}，{label}。按 Enter 查看详情。","viewer.passport.relationship.group.out":"出向","viewer.passport.relationship.group.in":"入向","viewer.passport.relationship.group.loop":"自环","viewer.passport.relationship.row":"{group}：{relationship}，{neighbor}","viewer.passport.relationship.direction.out":"出 →","viewer.passport.relationship.direction.in":"← 入","viewer.passport.relationship.direction.loop":"自环","viewer.passport.sourceCount.one":"{count} 个已验证来源引用","viewer.passport.sourceCount.other":"{count} 个已验证来源引用","viewer.passport.repository.open":"打开已验证的仓库修订版本 {revision}","viewer.passport.source.open":"打开修订版本 {revision} 中已验证的来源 {path}","viewer.passport.source.openLink":"打开 ↗","viewer.passport.reach.upstream.one":"追踪 {count} 个上游编写节点","viewer.passport.reach.upstream.other":"追踪 {count} 个上游编写节点","viewer.passport.reach.downstream.one":"追踪 {count} 个下游编写节点","viewer.passport.reach.downstream.other":"追踪 {count} 个下游编写节点","viewer.passport.reach.noUpstream":"没有上游编写节点","viewer.passport.reach.noDownstream":"没有下游编写节点","viewer.passport.reach.status":"{direction} · {nodes} 个节点 · {links} 条连接 · 最深 {hops} 跳","viewer.route.eyebrow":"路径","viewer.route.start":"点击路径的起点","viewer.route.start.find":"查找起点","viewer.route.start.find.aria":"查找路径起点","viewer.route.copy":"复制链接","viewer.route.copy.aria":"复制已追踪路径的链接","viewer.route.clear":"清除","viewer.route.clear.aria":"清除路径探测","viewer.route.traced":"路径","viewer.route.pickTwo":"在图上点两个节点","viewer.route.pickOne":"在图上点一个节点","viewer.route.controls":"路径旅程控制","viewer.route.previous":"上一个路径位置","viewer.route.play":"播放路径旅程","viewer.route.pause":"暂停路径旅程","viewer.route.replay":"重播路径旅程","viewer.route.next":"下一个路径位置","viewer.route.journey":"旅程","viewer.route.pause.label":"暂停","viewer.route.replay.label":"重播","viewer.route.overview":"总览","viewer.route.overview.aria":"显示完整路径总览","viewer.route.instructions":"先点起点，再点终点，沿箭头方向找路。","viewer.route.destination":"从{label}出发，走到哪里？","viewer.route.destination.find":"查找目标","viewer.route.destination.find.aria":"查找可达的路径目标","viewer.route.differentDestination":"选择其他目标","viewer.route.distinct":"请选两个不同的节点。","viewer.route.unreachable":"走不到{label}","viewer.route.unreachable.detail":"沿箭头方向，从{source}走不到{target}。请选一个高亮节点。","viewer.route.start.instructions":"接着选终点，能走到的节点会亮起。","viewer.route.copy.success":"已复制路径链接","viewer.route.copy.failed":"无法复制路径链接","viewer.route.position":"路径位置 {index}/{total}：{label}","viewer.route.step":"第 {index}/{total} 步 · {phase} · {label}","viewer.route.motionRequired":"自动旅程需要动态模式","viewer.route.trigger.clear":"清除已追踪路径","viewer.route.overview.status":"{nodes} · {hops} · 最短路径","viewer.route.overview.node.one":"{count} 个节点","viewer.route.overview.node.other":"{count} 个节点","viewer.route.overview.hop.one":"{count} 步","viewer.route.overview.hop.other":"{count} 步","viewer.route.phase.playing":"播放中","viewer.route.phase.complete":"已完成","viewer.route.phase.inspecting":"检查中","viewer.route.destination.count.one":"有 {count} 个能走到的节点已高亮，点一下。","viewer.route.destination.count.other":"有 {count} 个能走到的节点已高亮，点一个。","viewer.route.noOutgoing":"这个节点没有向外的箭头。清除后换一个起点。","viewer.route.result.title":"{source} 到 {target}","viewer.route.finder.source.title":"选择路径起点","viewer.route.finder.source.placeholder":"搜索路径来源","viewer.route.finder.source.empty":"没有匹配的路径来源","viewer.route.finder.source.results":"可作为路径起点的节点","viewer.route.finder.source.noun":"个路径来源","viewer.route.finder.source.badge":"起点","viewer.route.finder.target.title":"从{label}出发的目标","viewer.route.finder.target.placeholder":"搜索可达目标","viewer.route.finder.target.empty":"没有匹配的可达目标","viewer.route.finder.target.results":"可达路径目标","viewer.route.finder.target.noun":"个可达目标","viewer.route.hop.one":"{count} 跳","viewer.route.hop.other":"{count} 跳","viewer.lens.eyebrow":"语义透镜","viewer.lens.title":"比较系统角色","viewer.lens.close":"关闭语义透镜","viewer.lens.instruction":"最多选择两种语义类型。选择一种可显示其真实流量；选择两种只比较直接编写的关系。","viewer.lens.kinds":"语义类型","viewer.lens.choose":"选择一种类型以检查其节点和相连关系。","viewer.lens.copy":"复制语义透镜链接","viewer.lens.clear":"清除语义透镜","viewer.lens.open":"打开语义透镜","viewer.lens.openActive":"打开当前语义透镜","viewer.lens.legend":"语义图例","viewer.lens.legend.inspect.one":"检查{label}，{count} 个节点","viewer.lens.legend.inspect.other":"检查{label}，{count} 个节点","viewer.lens.kind.count.one":"{label}，{count} 个节点","viewer.lens.kind.count.other":"{label}，{count} 个节点","viewer.lens.compare.one":"{first} → {second}：{forward} · {second} → {first}：{reverse} · 共 {count} 条直接关系","viewer.lens.compare.other":"{first} → {second}：{forward} · {second} → {first}：{reverse} · 共 {count} 条直接关系","viewer.lens.single":"{nodes} · {relationships} · 已连接节点保持可见","viewer.lens.node.one":"{count} 个{label}节点","viewer.lens.node.other":"{count} 个{label}节点","viewer.lens.relationship.one":"{count} 条相连关系","viewer.lens.relationship.other":"{count} 条相连关系","viewer.radar.title":"语义雷达","viewer.radar.building":"正在构建总览","viewer.radar.openFull":"打开完整语义雷达","viewer.radar.open":"打开雷达","viewer.radar.close":"关闭语义雷达","viewer.radar.surface":"图表总览。点击节点进行聚焦，或使用方向键平移。","viewer.radar.click":"点击节点","viewer.radar.drag":"拖动平移","viewer.radar.space":"语义雷达需要更多地图可见空间。","viewer.radar.nodes":"语义图表雷达节点","viewer.radar.focus":"从语义雷达聚焦{label}","viewer.radar.status":"{count} 个节点 · {viewport}","viewer.radar.fullMap":"{count} 个节点 · 完整地图","viewer.radar.compacted":"已收紧雷达，避免遮挡语义护照或地图控件。","viewer.radar.cancelWaiting":"取消等待更多地图空间的语义雷达","viewer.radar.needsSpace":"语义雷达需要更多可见地图空间","viewer.radar.viewport.full":"完整地图","viewer.radar.viewport.width":"宽度 {percent}%","viewer.radar.viewport.scale":"视口 {percent}%","viewer.nav.controls":"图表视图控制","viewer.nav.route":"追踪有向路径","viewer.nav.route.title":"追踪路径（R）","viewer.nav.route.short":"路径","viewer.nav.radar":"打开语义雷达","viewer.nav.radar.title":"语义雷达（M）","viewer.nav.radar.short":"地图","viewer.nav.lens":"打开语义透镜","viewer.nav.lens.title":"语义透镜（L）","viewer.nav.lens.short":"透镜","viewer.nav.find":"查找节点","viewer.nav.find.title":"查找节点（/）","viewer.outline.title":"节点索引","viewer.rail.show":"要点与索引","viewer.rail.controls":"侧栏","viewer.rail.collapse":"收起侧栏","viewer.rail.bottom":"移到图下方","viewer.rail.right":"移到图右侧","viewer.nav.guide":"打开图表指南","viewer.nav.guide.title":"图表指南（?）","viewer.nav.zoomOut":"缩小","viewer.nav.zoomOut.title":"缩小（-）","viewer.nav.reset":"重置图表视图","viewer.nav.reset.title":"重置视图（0）","viewer.nav.read":"阅读","viewer.nav.zoomIn":"放大","viewer.nav.zoomIn.title":"放大（+）","viewer.nav.camera":"{hint}。重置图表视图","viewer.nav.camera.title":"{semantic}{hint} · 重置视图（0）","viewer.nav.camera.semantic":"语义相机已启用 · ","viewer.nav.level.map":"概览","viewer.nav.level.read":"阅读","viewer.nav.level.full":"完整","viewer.nav.level.auto":"自动","viewer.nav.detail.map":"放大以显示关系标签和节点上下文","viewer.nav.detail.read":"再次放大以显示标签和注释","viewer.nav.detail.full":"完整图表详情","viewer.intent.summary":"{label}。{out} 条出向，{in} 条入向{loops}。共 {total} 条连接。按 Enter 查看详情。","viewer.intent.loops":"，{count} 条自环","viewer.common.copied":"已复制","viewer.common.copyFailed":"复制失败","viewer.common.copyLink":"复制链接","viewer.common.clear":"清除","viewer.common.close":"关闭","viewer.passport.explain":"解释","viewer.passport.explain.show":"显示此节点的解释","viewer.passport.explanation":"解释","viewer.passport.explanation.back":"{label} 的解释。激活以返回语义护照","viewer.passport.explanation.backLink":"返回语义护照","viewer.passport.drilldowns":"子图","viewer.passport.drilldowns.list":"打开子图","viewer.passport.drilldowns.hint":"Ctrl+单击或双击打开列表第一项","viewer.passport.drilldowns.open":"打开{label}","viewer.passport.back":"返回上一级","viewer.passport.back.aria":"返回父级图","viewer.nav.back":"返回","viewer.nav.back.title":"返回父级图"}}</script>
     <!-- Main Diagram -->
     <div class="diagram-container" data-detail-level="read"
          data-preset-badge-editorial-plate="ARCHIFY / 图版 04">
-      <svg viewBox="0 0 803 1062" role="img" lang="zh-CN" aria-labelledby="archify-diagram-title archify-diagram-description" data-animation="trace" data-preset="classic" data-quality-profile="showcase" data-node-ui="" data-reader-fit="intrinsic-height" data-reader-min-text="7.5" data-reader-primary-text="14">
-        <title id="archify-diagram-title">ClawOps 业务模块架构图｜能力边界与协作</title>
+      <svg viewBox="0 0 900 1248" role="img" lang="zh-CN" aria-labelledby="archify-diagram-title archify-diagram-description" data-animation="trace" data-preset="classic" data-quality-profile="showcase" data-node-ui="" data-reader-fit="intrinsic-height" data-reader-min-text="7.5" data-reader-primary-text="14">
+        <title id="archify-diagram-title">ClawOps 业务模块架构图｜当前实现与业务闭环</title>
         <desc id="archify-diagram-description">由 Archify 生成的架构图。</desc>
         <!-- Definitions -->
         <defs>
@@ -6286,303 +6286,334 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <rect width="100%" height="100%" fill="url(#grid)" />
 
         <!-- Boundaries (behind everything) -->
-        <rect data-graph-role="structural-frame" data-composition-frame-kind="security-group" data-composition-frame-id="0" data-composition-frame-label="用户机器｜日志原文与模型 Key 留在本地" x="48" y="176" width="708.3" height="344" rx="8" class="c-security-group" stroke-width="1"/>
+        <rect data-graph-role="structural-frame" data-composition-frame-kind="security-group" data-composition-frame-id="0" data-composition-frame-label="用户机器｜日志原文、消息正文与模型 Key 留在本地" x="47" y="188" width="799.8" height="512" rx="8" class="c-security-group" stroke-width="1"/>
 
-        <rect data-graph-role="structural-frame" data-composition-frame-kind="region" data-composition-frame-id="1" data-composition-frame-label="云端管理平面｜只接收脱敏事件与结构化结果" x="70.5" y="530" width="691.8" height="288" rx="12" class="c-region" stroke-width="1"/>
+        <rect data-graph-role="structural-frame" data-composition-frame-kind="region" data-composition-frame-id="1" data-composition-frame-label="云端管理平面｜脱敏事件、任务、病例与恢复状态" x="47" y="710" width="812.8" height="300" rx="12" class="c-region" stroke-width="1"/>
 
         <!-- Connection paths (before components for correct z-order) -->
         <g data-graph-role="automatic-crossover" style="--step:0">
-          <path data-graph-role="automatic-crossover-underlay" d="M 306.3 958 L 363.8 958" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="user" data-edge-to="console" data-edge-label="查看与决策" data-edge-key="0" data-edge-id="user-console" data-composition-points="306.3,958;363.8,958" data-composition-crossover="halo" data-composition-independent="true" d="M 306.3 958 L 363.8 958" class="a-default" data-animate="edge" style="--step:0" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 360.6 1144 L 418.6 1144" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="user" data-edge-to="console" data-edge-label="查看与决策" data-edge-key="0" data-edge-id="user-console" data-composition-points="360.6,1144;418.6,1144" data-composition-crossover="halo" data-composition-independent="true" d="M 360.6 1144 L 418.6 1144" class="a-default" data-animate="edge" style="--step:0" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:1">
-          <path data-graph-role="automatic-crossover-underlay" d="M 292 235 L 411.6 235" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="gateway" data-edge-to="guardian" data-edge-label="钩子元数据（T04）" data-edge-key="1" data-edge-id="gateway-hooks" data-composition-points="292,235;411.6,235" data-composition-crossover="halo" data-composition-independent="true" d="M 292 235 L 411.6 235" class="a-default" data-animate="edge" style="--step:1" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 213 386 L 213 290" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="gateway" data-edge-to="guardian" data-edge-label="核心工具 / 子 agent 钩子" data-edge-key="1" data-edge-id="gateway-hooks" data-composition-points="213,386;213,290" data-composition-crossover="halo" data-composition-independent="true" d="M 213 386 L 213 290" class="a-default" data-animate="edge" style="--step:1" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:2">
-          <path data-graph-role="automatic-crossover-underlay" d="M 411.6 249 L 292 249" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="guardian" data-edge-to="gateway" data-edge-label="Gateway 健康探针" data-edge-key="2" data-edge-id="gateway-probe" data-composition-points="411.6,249;292,249" data-composition-crossover="halo" data-composition-independent="true" d="M 411.6 249 L 292 249" class="a-dashed" data-animate="edge" style="--step:2" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 292 413.95 L 438.20000000000005 413.95" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="gateway" data-edge-to="operational" data-edge-label="消息 / Cron / 模型元数据" data-edge-key="2" data-edge-id="gateway-operational" data-composition-points="292,413.95;438.20000000000005,413.95" data-composition-crossover="halo" data-composition-independent="true" d="M 292 413.95 L 438.20000000000005 413.95" class="a-default" data-animate="edge" style="--step:2" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:3">
-          <path data-graph-role="automatic-crossover-underlay" d="M 510.1 272 L 510.1 530 Q 510.1 538 502.1 538 L 212.55 538 Q 204.55 538 204.55 546 L 204.55 560" fill="none" stroke="var(--mask)" stroke-width="5.8" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="guardian" data-edge-to="tasks" data-edge-label="脱敏 fault / heartbeat" data-edge-key="3" data-edge-id="fault-upload" data-composition-points="510.1,272;510.1,538;204.55,538;204.55,560" data-composition-crossover="halo" data-composition-independent="true" d="M 510.1 272 L 510.1 530 Q 510.1 538 502.1 538 L 212.55 538 Q 204.55 538 204.55 546 L 204.55 560" class="a-emphasis" data-animate="edge" style="--step:3" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 199 290 L 199 386" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="guardian" data-edge-to="gateway" data-edge-label="Gateway / 渠道主动探针" data-edge-key="3" data-edge-id="gateway-probe" data-composition-points="199,290;199,386" data-composition-crossover="halo" data-composition-independent="true" d="M 199 290 L 199 386" class="a-dashed" data-animate="edge" style="--step:3" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:4">
-          <path data-graph-role="automatic-crossover-underlay" d="M 262.5 632 L 262.5 650 Q 262.5 658 270.5 658 L 348.8 658 Q 356.8 658 356.8 650 L 356.8 642" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="tasks" data-edge-to="authorization" data-edge-label="任务状态与待办命令" data-edge-key="4" data-edge-id="task-commands" data-composition-points="262.5,632;262.5,658;356.8,658;356.8,642" data-composition-crossover="halo" data-composition-independent="true" d="M 262.5 632 L 262.5 650 Q 262.5 658 270.5 658 L 348.8 658 Q 356.8 658 356.8 650 L 356.8 642" class="a-default" data-animate="edge" style="--step:4" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 77 274 L 68.8 274 Q 60.8 274 60.8 282 L 60.8 748 Q 60.8 756 68.8 756 L 77 756" fill="none" stroke="var(--mask)" stroke-width="5.8" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="guardian" data-edge-to="tasks" data-edge-label="脱敏 fault / heartbeat" data-edge-key="4" data-edge-id="fault-upload" data-composition-points="77,274;60.8,274;60.8,756;77,756" data-composition-crossover="halo" data-composition-independent="true" d="M 77 274 L 68.8 274 Q 60.8 274 60.8 282 L 60.8 748 Q 60.8 756 68.8 756 L 77 756" class="a-emphasis" data-animate="edge" style="--step:4" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:5">
-          <path data-graph-role="automatic-crossover-underlay" d="M 563.3 570 L 563.3 500" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="authorization" data-edge-to="diagnosis" data-edge-label="diagnose 命令 + ack" data-edge-key="5" data-edge-id="diagnose-command" data-composition-points="563.3,570;563.3,500" data-composition-crossover="halo" data-composition-independent="true" d="M 563.3 570 L 563.3 500" class="a-default" data-animate="edge" style="--step:5" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 438.20000000000005 429 L 420.975 429 Q 412.975 429 412.975 437 L 412.975 748 Q 412.975 756 404.975 756 L 293 756" fill="none" stroke="var(--mask)" stroke-width="5.8" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="operational" data-edge-to="tasks" data-edge-label="扩展 fault / recovery" data-edge-key="5" data-edge-id="operational-upload" data-composition-points="438.20000000000005,429;412.975,429;412.975,756;293,756" data-composition-crossover="halo" data-composition-independent="true" d="M 438.20000000000005 429 L 420.975 429 Q 412.975 429 412.975 437 L 412.975 748 Q 412.975 756 404.975 756 L 293 756" class="a-emphasis" data-animate="edge" style="--step:5" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:6">
-          <path data-graph-role="automatic-crossover-underlay" d="M 629.8 500 L 629.8 738" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="diagnosis" data-edge-to="learning" data-edge-label="GET /cases/similar" data-edge-key="6" data-edge-id="case-search" data-composition-points="629.8,500;629.8,738" data-composition-crossover="halo" data-composition-independent="true" d="M 629.8 500 L 629.8 738" class="a-default" data-animate="edge" style="--step:6" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 293 793 L 594.3 793" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="tasks" data-edge-to="authorization" data-edge-label="任务状态与待办命令" data-edge-key="6" data-edge-id="task-commands" data-composition-points="293,793;594.3,793" data-composition-crossover="halo" data-composition-independent="true" d="M 293 793 L 594.3 793" class="a-default" data-animate="edge" style="--step:6" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:7">
-          <path data-graph-role="automatic-crossover-underlay" d="M 547.3 457 L 228.65 457 Q 220.65 457 220.65 465 L 220.65 560" fill="none" stroke="var(--mask)" stroke-width="5.8" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="diagnosis" data-edge-to="tasks" data-edge-label="diag_result / evidence" data-edge-key="7" data-edge-id="diagnosis-result" data-composition-points="547.3,457;220.65,457;220.65,560" data-composition-crossover="halo" data-composition-independent="true" d="M 547.3 457 L 228.65 457 Q 220.65 457 220.65 465 L 220.65 560" class="a-emphasis" data-animate="edge" style="--step:7" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 708.8 750 L 708.8 680" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="authorization" data-edge-to="diagnosis" data-edge-label="diagnose 命令 + ack" data-edge-key="7" data-edge-id="diagnose-command" data-composition-points="708.8,750;708.8,680" data-composition-crossover="halo" data-composition-independent="true" d="M 708.8 750 L 708.8 680" class="a-default" data-animate="edge" style="--step:7" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:8">
-          <path data-graph-role="automatic-crossover-underlay" d="M 116.5 632 L 116.5 898 Q 116.5 906 124.5 906 L 371.8 906 Q 379.8 906 379.8 914 L 379.8 922" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="tasks" data-edge-to="console" data-edge-label="卡片与任务状态" data-edge-key="8" data-edge-id="task-display" data-composition-points="116.5,632;116.5,906;379.8,906;379.8,922" data-composition-crossover="halo" data-composition-independent="true" d="M 116.5 632 L 116.5 898 Q 116.5 906 124.5 906 L 371.8 906 Q 379.8 906 379.8 914 L 379.8 922" class="a-default" data-animate="edge" style="--step:8" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 816.8 630 L 863.8 630 Q 871.8 630 871.8 638 L 871.8 926 Q 871.8 934 863.8 934 L 829.8 934" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="diagnosis" data-edge-to="learning" data-edge-label="GET /cases/similar" data-edge-key="8" data-edge-id="case-search" data-composition-points="816.8,630;871.8,630;871.8,934;829.8,934" data-composition-crossover="halo" data-composition-independent="true" d="M 816.8 630 L 863.8 630 Q 871.8 630 871.8 638 L 871.8 926 Q 871.8 934 863.8 934 L 829.8 934" class="a-default" data-animate="edge" style="--step:8" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:9">
-          <path data-graph-role="automatic-crossover-underlay" d="M 475.8 922 L 475.8 642" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="console" data-edge-to="authorization" data-edge-label="confirm / reject" data-edge-key="9" data-edge-id="user-confirm" data-composition-points="475.8,922;475.8,642" data-composition-crossover="halo" data-composition-independent="true" d="M 475.8 922 L 475.8 642" class="a-security" data-animate="edge" style="--step:9" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 600.8 644 L 454.9 644 Q 446.9 644 446.9 652 L 446.9 764.1 Q 446.9 772.1 438.9 772.1 L 293 772.1" fill="none" stroke="var(--mask)" stroke-width="5.8" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="diagnosis" data-edge-to="tasks" data-edge-label="pending_confirm / notified" data-edge-key="9" data-edge-id="diagnosis-result" data-composition-points="600.8,644;446.9,644;446.9,772.1;293,772.1" data-composition-crossover="halo" data-composition-independent="true" d="M 600.8 644 L 454.9 644 Q 446.9 644 446.9 652 L 446.9 764.1 Q 446.9 772.1 438.9 772.1 L 293 772.1" class="a-emphasis" data-animate="edge" style="--step:9" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:10">
-          <path data-graph-role="automatic-crossover-underlay" d="M 340.8 586 L 293 586 Q 285 586 285 578 L 285 422" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="authorization" data-edge-to="repair" data-edge-label="确认后 repair + ack" data-edge-key="10" data-edge-id="repair-command" data-composition-points="340.8,586;285,586;285,422" data-composition-crossover="halo" data-composition-independent="true" d="M 340.8 586 L 293 586 Q 285 586 285 578 L 285 422" class="a-security" data-animate="edge" style="--step:10" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 185 812 L 185 1076 Q 185 1084 193 1084 L 511.6 1084 Q 519.6 1084 519.6 1092 L 519.6 1108" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="tasks" data-edge-to="console" data-edge-label="修复卡片 + 通知 / 恢复" data-edge-key="10" data-edge-id="task-display" data-composition-points="185,812;185,1084;519.6,1084;519.6,1108" data-composition-crossover="halo" data-composition-independent="true" d="M 185 812 L 185 1076 Q 185 1084 193 1084 L 511.6 1084 Q 519.6 1084 519.6 1092 L 519.6 1108" class="a-default" data-animate="edge" style="--step:10" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:11">
-          <path data-graph-role="automatic-crossover-underlay" d="M 174.45 422 L 174.45 560" fill="none" stroke="var(--mask)" stroke-width="5.8" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="repair" data-edge-to="tasks" data-edge-label="repair_result + verification" data-edge-key="11" data-edge-id="repair-result" data-composition-points="174.45,422;174.45,560" data-composition-crossover="halo" data-composition-independent="true" d="M 174.45 422 L 174.45 560" class="a-emphasis" data-animate="edge" style="--step:11" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 533.6 1108 L 533.6 854 Q 533.6 846 541.6 846 L 700.8 846 Q 708.8 846 708.8 838 L 708.8 822" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="console" data-edge-to="authorization" data-edge-label="confirm / reject" data-edge-key="11" data-edge-id="user-confirm" data-composition-points="533.6,1108;533.6,846;708.8,846;708.8,822" data-composition-crossover="halo" data-composition-independent="true" d="M 533.6 1108 L 533.6 854 Q 533.6 846 541.6 846 L 700.8 846 Q 708.8 846 708.8 838 L 708.8 822" class="a-security" data-animate="edge" style="--step:11" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:12">
-          <path data-graph-role="automatic-crossover-underlay" d="M 248.5 632 L 248.5 746 Q 248.5 754 256.5 754 L 541.3 754" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="tasks" data-edge-to="learning" data-edge-label="成功 / 失败病例；规则更新" data-edge-key="12" data-edge-id="case-learning" data-composition-points="248.5,632;248.5,754;541.3,754" data-composition-crossover="halo" data-composition-independent="true" d="M 248.5 632 L 248.5 746 Q 248.5 754 256.5 754 L 541.3 754" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 594.3 779 L 366 779 Q 358 779 358 771 L 358 574 Q 358 566 350 566 L 334 566" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="authorization" data-edge-to="repair" data-edge-label="仅四个副作用动作 + ack" data-edge-key="12" data-edge-id="repair-command" data-composition-points="594.3,779;358,779;358,566;334,566" data-composition-crossover="halo" data-composition-independent="true" d="M 594.3 779 L 366 779 Q 358 779 358 771 L 358 574 Q 358 566 350 566 L 334 566" class="a-security" data-animate="edge" style="--step:12" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:13">
-          <path data-graph-role="automatic-crossover-underlay" d="M 643.8 738 L 643.8 500" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="learning" data-edge-to="diagnosis" data-edge-label="提升下次诊断证据" data-edge-key="13" data-edge-id="learning-feedback" data-composition-points="643.8,738;643.8,500" data-composition-crossover="halo" data-composition-independent="true" d="M 643.8 738 L 643.8 500" class="a-dashed" data-animate="edge" style="--step:12" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 201.1 602 L 201.1 740" fill="none" stroke="var(--mask)" stroke-width="5.8" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="repair" data-edge-to="tasks" data-edge-label="repair_result + verification" data-edge-key="13" data-edge-id="repair-result" data-composition-points="201.1,602;201.1,740" data-composition-crossover="halo" data-composition-independent="true" d="M 201.1 602 L 201.1 740" class="a-emphasis" data-animate="edge" style="--step:12" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:14">
-          <path data-graph-role="automatic-crossover-underlay" d="M 475.8 108 L 475.8 212" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="contract" data-edge-to="guardian" data-edge-label="事件与指纹类型" data-edge-key="14" data-edge-id="contract-sidecar" data-composition-points="475.8,108;475.8,212" data-composition-crossover="halo" data-composition-independent="true" d="M 475.8 108 L 475.8 212" class="a-dashed" data-animate="edge" style="--step:12" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 277 812 L 277 926 Q 277 934 285 934 L 587.8 934" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="tasks" data-edge-to="learning" data-edge-label="仅 repair_result 写病例" data-edge-key="14" data-edge-id="case-learning" data-composition-points="277,812;277,934;587.8,934" data-composition-crossover="halo" data-composition-independent="true" d="M 277 812 L 277 926 Q 277 934 285 934 L 587.8 934" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:15">
-          <path data-graph-role="automatic-crossover-underlay" d="M 370.3 92 L 64 92 Q 56 92 56 100 L 56 568 Q 56 576 64 576 L 100.5 576" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="contract" data-edge-to="tasks" data-edge-label="任务与命令契约" data-edge-key="15" data-edge-id="contract-cloud" data-composition-points="370.3,92;56,92;56,576;100.5,576" data-composition-crossover="halo" data-composition-independent="true" d="M 370.3 92 L 64 92 Q 56 92 56 100 L 56 568 Q 56 576 64 576 L 100.5 576" class="a-dashed" data-animate="edge" style="--step:12" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 715.8 918 L 715.8 902 Q 715.8 894 723.8 894 L 826.8 894 Q 834.8 894 834.8 886 L 834.8 652 Q 834.8 644 826.8 644 L 816.8 644" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="learning" data-edge-to="diagnosis" data-edge-label="提升后续诊断证据" data-edge-key="15" data-edge-id="learning-feedback" data-composition-points="715.8,918;715.8,894;834.8,894;834.8,644;816.8,644" data-composition-crossover="halo" data-composition-independent="true" d="M 715.8 918 L 715.8 902 Q 715.8 894 723.8 894 L 826.8 894 Q 834.8 894 834.8 886 L 834.8 652 Q 834.8 644 826.8 644 L 816.8 644" class="a-dashed" data-animate="edge" style="--step:12" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
+        </g>
+        <g data-graph-role="automatic-crossover" style="--step:16">
+          <path data-graph-role="automatic-crossover-underlay" d="M 192 148 L 192 218" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="contract" data-edge-to="guardian" data-edge-label="事件与指纹类型" data-edge-key="16" data-edge-id="contract-sidecar" data-composition-points="192,148;192,218" data-composition-crossover="halo" data-composition-independent="true" d="M 192 148 L 192 218" class="a-dashed" data-animate="edge" style="--step:12" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
+        </g>
+        <g data-graph-role="automatic-crossover" style="--step:17">
+          <path data-graph-role="automatic-crossover-underlay" d="M 80 132 L 64 132 Q 56 132 56 140 L 56 768 Q 56 776 64 776 L 77 776" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="contract" data-edge-to="tasks" data-edge-label="任务与恢复契约" data-edge-key="17" data-edge-id="contract-cloud" data-composition-points="80,132;56,132;56,776;77,776" data-composition-crossover="halo" data-composition-independent="true" d="M 80 132 L 64 132 Q 56 132 56 140 L 56 768 Q 56 776 64 776 L 77 776" class="a-dashed" data-animate="edge" style="--step:12" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
         </g>
 
         <!-- Components -->
-        <g id="node-user" data-node-id="user" data-node-label="普通用户" tabindex="0" role="button" aria-label="聚焦普通用户，查看诊断并决定是否修复, 架构组件" aria-pressed="false" data-node-kind="external" data-node-sublabel="查看诊断并决定是否修复" data-node-context="架构组件">
-          <title>普通用户 · 查看诊断并决定是否修复 · 架构组件</title>
-          <rect x="159.3" y="928" width="147" height="60" rx="8" class="c-mask"/>
-          <rect x="159.3" y="928" width="147" height="60" rx="8" class="c-external" data-animate="node" style="--step:0" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="external" class="semantic-sigil s-external" transform="translate(165.3 934) scale(0.6875)">
+        <g id="node-user" data-node-id="user" data-node-label="普通用户" tabindex="0" role="button" aria-label="聚焦普通用户，查看诊断与通知，决定是否授权修复, 架构组件" aria-pressed="false" data-node-kind="external" data-node-sublabel="查看诊断与通知，决定是否授权修复" data-node-context="架构组件">
+          <title>普通用户 · 查看诊断与通知，决定是否授权修复 · 架构组件</title>
+          <rect x="150.60000000000002" y="1114" width="210" height="60" rx="8" class="c-mask"/>
+          <rect x="150.60000000000002" y="1114" width="210" height="60" rx="8" class="c-external" data-animate="node" style="--step:0" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="external" class="semantic-sigil s-external" transform="translate(156.60000000000002 1120) scale(0.6875)">
             <rect x="2.5" y="5" width="8.5" height="8" rx="1.5"/>
             <path d="M8 2.5h5.5V8M13.5 2.5 7.5 8.5"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="232.8" y="956" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">普通用户</text>
-        <text data-detail="context" x="232.8" y="972" class="t-muted" font-size="10.5" text-anchor="middle">查看诊断并决定是否修复</text>
+          <text data-node-label="" data-detail-anchor="" x="255.60000000000002" y="1142" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">普通用户</text>
+        <text data-detail="context" x="255.60000000000002" y="1158" class="t-muted" font-size="10.5" text-anchor="middle">查看诊断与通知，决定是否授权修复</text>
         </g>
 
-        <g id="node-console" data-node-id="console" data-node-label="控制台 / 手机确认页" tabindex="0" role="button" aria-label="聚焦控制台 / 手机确认页，卡片、风险、确认、审计与病例视图, 架构组件" aria-pressed="false" data-node-kind="frontend" data-node-sublabel="卡片、风险、确认、审计与病例视图" data-node-tag="T12" data-node-context="架构组件">
-          <title>控制台 / 手机确认页 · 卡片、风险、确认、审计与病例视图 · 架构组件 · T12</title>
-          <rect x="363.8" y="922" width="210" height="72" rx="8" class="c-mask"/>
-          <rect x="363.8" y="922" width="210" height="72" rx="8" class="c-frontend" data-animate="node" style="--step:1" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="frontend" class="semantic-sigil s-frontend" transform="translate(369.8 928) scale(0.6875)">
+        <g id="node-console" data-node-id="console" data-node-label="响应式控制台 / 确认深链" tabindex="0" role="button" aria-label="聚焦响应式控制台 / 确认深链，响应式管理页 · 极简确认深链, 架构组件" aria-pressed="false" data-node-kind="frontend" data-node-sublabel="响应式管理页 · 极简确认深链" data-node-tag="已实现" data-node-context="架构组件">
+          <title>响应式控制台 / 确认深链 · 响应式管理页 · 极简确认深链 · 架构组件 · 已实现</title>
+          <rect x="418.6" y="1108" width="216" height="72" rx="8" class="c-mask"/>
+          <rect x="418.6" y="1108" width="216" height="72" rx="8" class="c-frontend" data-animate="node" style="--step:1" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="frontend" class="semantic-sigil s-frontend" transform="translate(424.6 1114) scale(0.6875)">
             <rect x="2" y="3" width="12" height="10" rx="2"/>
             <path d="M2 6.5h12"/>
             <circle cx="4.1" cy="4.8" r=".7" class="sigil-fill"/>
             <circle cx="6.3" cy="4.8" r=".7" class="sigil-fill"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="468.8" y="956" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">控制台 / 手机确认页</text>
-        <text data-detail="context" x="468.8" y="972" class="t-muted" font-size="10.5" text-anchor="middle">卡片、风险、确认、审计与病例视图</text>
-        <text data-detail="fine" x="468.8" y="986" class="t-frontend" font-size="7" text-anchor="middle">T12</text>
+          <text data-node-label="" data-detail-anchor="" x="526.6" y="1142" class="t-primary" font-size="12.1" font-weight="600" text-anchor="middle">响应式控制台 / 确认深链</text>
+        <text data-detail="context" x="526.6" y="1158" class="t-muted" font-size="10.5" text-anchor="middle">响应式管理页 · 极简确认深链</text>
+        <text data-detail="fine" x="526.6" y="1172" class="t-frontend" font-size="7" text-anchor="middle">已实现</text>
         </g>
 
-        <g id="node-gateway" data-node-id="gateway" data-node-label="OpenClaw Gateway / 插件" tabindex="0" role="button" aria-label="聚焦OpenClaw Gateway / 插件，业务运行、钩子信号与健康状态, 用户机器｜日志原文与模型 Key 留在本地" aria-pressed="false" data-node-kind="external" data-node-sublabel="业务运行、钩子信号与健康状态" data-node-tag="真实钩子 T04" data-node-context="用户机器｜日志原文与模型 Key 留在本地">
-          <title>OpenClaw Gateway / 插件 · 业务运行、钩子信号与健康状态 · 用户机器｜日志原文与模型 Key 留在本地 · 真实钩子 T04</title>
-          <rect x="78" y="206" width="214" height="72" rx="8" class="c-mask"/>
-          <rect x="78" y="206" width="214" height="72" rx="8" class="c-external" data-animate="node" style="--step:1" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="external" class="semantic-sigil s-external" transform="translate(84 212) scale(0.6875)">
+        <g id="node-gateway" data-node-id="gateway" data-node-label="OpenClaw Gateway / 插件" tabindex="0" role="button" aria-label="聚焦OpenClaw Gateway / 插件，14 typed hooks · 本地元数据转发, 用户机器｜日志原文、消息正文与模型 Key 留在本地" aria-pressed="false" data-node-kind="external" data-node-sublabel="14 typed hooks · 本地元数据转发" data-node-tag="已实现" data-node-context="用户机器｜日志原文、消息正文与模型 Key 留在本地">
+          <title>OpenClaw Gateway / 插件 · 14 typed hooks · 本地元数据转发 · 用户机器｜日志原文、消息正文与模型 Key 留在本地 · 已实现</title>
+          <rect x="78" y="386" width="214" height="72" rx="8" class="c-mask"/>
+          <rect x="78" y="386" width="214" height="72" rx="8" class="c-external" data-animate="node" style="--step:1" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="external" class="semantic-sigil s-external" transform="translate(84 392) scale(0.6875)">
             <rect x="2.5" y="5" width="8.5" height="8" rx="1.5"/>
             <path d="M8 2.5h5.5V8M13.5 2.5 7.5 8.5"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="185" y="240" class="t-primary" font-size="12" font-weight="600" text-anchor="middle">OpenClaw Gateway / 插件</text>
-        <text data-detail="context" x="185" y="256" class="t-muted" font-size="10.5" text-anchor="middle">业务运行、钩子信号与健康状态</text>
-        <text data-detail="fine" x="185" y="270" class="t-external" font-size="7" text-anchor="middle">真实钩子 T04</text>
+          <text data-node-label="" data-detail-anchor="" x="185" y="420" class="t-primary" font-size="12" font-weight="600" text-anchor="middle">OpenClaw Gateway / 插件</text>
+        <text data-detail="context" x="185" y="436" class="t-muted" font-size="10.5" text-anchor="middle">14 typed hooks · 本地元数据转发</text>
+        <text data-detail="fine" x="185" y="450" class="t-external" font-size="7" text-anchor="middle">已实现</text>
         </g>
 
-        <g id="node-guardian" data-node-id="guardian" data-node-label="故障接入与本地守护" tabindex="0" role="button" aria-label="聚焦故障接入与本地守护，采集、脱敏、指纹、心跳、outbox, 用户机器｜日志原文与模型 Key 留在本地" aria-pressed="false" data-node-kind="backend" data-node-sublabel="采集、脱敏、指纹、心跳、outbox" data-node-context="用户机器｜日志原文与模型 Key 留在本地">
-          <title>故障接入与本地守护 · 采集、脱敏、指纹、心跳、outbox · 用户机器｜日志原文与模型 Key 留在本地</title>
-          <rect x="411.6" y="212" width="197" height="60" rx="8" class="c-mask"/>
-          <rect x="411.6" y="212" width="197" height="60" rx="8" class="c-backend" data-animate="node" style="--step:2" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(417.6 218) scale(0.6875)">
+        <g id="node-guardian" data-node-id="guardian" data-node-label="核心故障接入与可靠上报" tabindex="0" role="button" aria-label="聚焦核心故障接入与可靠上报，五类原始故障 · 脱敏 · FIFO outbox, 用户机器｜日志原文、消息正文与模型 Key 留在本地" aria-pressed="false" data-node-kind="backend" data-node-sublabel="五类原始故障 · 脱敏 · FIFO outbox" data-node-tag="已实现" data-node-context="用户机器｜日志原文、消息正文与模型 Key 留在本地">
+          <title>核心故障接入与可靠上报 · 五类原始故障 · 脱敏 · FIFO outbox · 用户机器｜日志原文、消息正文与模型 Key 留在本地 · 已实现</title>
+          <rect x="77" y="218" width="216" height="72" rx="8" class="c-mask"/>
+          <rect x="77" y="218" width="216" height="72" rx="8" class="c-backend" data-animate="node" style="--step:2" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(83 224) scale(0.6875)">
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="510.1" y="240" class="t-primary" font-size="13.7" font-weight="600" text-anchor="middle">故障接入与本地守护</text>
-        <text data-detail="context" x="510.1" y="256" class="t-muted" font-size="10.5" text-anchor="middle">采集、脱敏、指纹、心跳、outbox</text>
+          <text data-node-label="" data-detail-anchor="" x="185" y="252" class="t-primary" font-size="12.7" font-weight="600" text-anchor="middle">核心故障接入与可靠上报</text>
+        <text data-detail="context" x="185" y="268" class="t-muted" font-size="10.5" text-anchor="middle">五类原始故障 · 脱敏 · FIFO outbox</text>
+        <text data-detail="fine" x="185" y="282" class="t-backend" font-size="7" text-anchor="middle">已实现</text>
         </g>
 
-        <g id="node-diagnosis" data-node-id="diagnosis" data-node-label="诊断决策" tabindex="0" role="button" aria-label="聚焦诊断决策，病例证据、AI 或模板、置信度, 用户机器｜日志原文与模型 Key 留在本地" aria-pressed="false" data-node-kind="backend" data-node-sublabel="病例证据、AI 或模板、置信度" data-node-tag="AI 诊断 T06" data-node-context="用户机器｜日志原文与模型 Key 留在本地">
-          <title>诊断决策 · 病例证据、AI 或模板、置信度 · 用户机器｜日志原文与模型 Key 留在本地 · AI 诊断 T06</title>
-          <rect x="547.3" y="428" width="179" height="72" rx="8" class="c-mask"/>
-          <rect x="547.3" y="428" width="179" height="72" rx="8" class="c-backend" data-animate="node" style="--step:6" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(553.3 434) scale(0.6875)">
+        <g id="node-operational" data-node-id="operational" data-node-label="扩展监测与恢复" tabindex="0" role="button" aria-label="聚焦扩展监测与恢复，消息 / Cron 队列 / 资源 / 升级 / 依赖, 用户机器｜日志原文、消息正文与模型 Key 留在本地" aria-pressed="false" data-node-kind="backend" data-node-sublabel="消息 / Cron 队列 / 资源 / 升级 / 依赖" data-node-tag="notified → recovered" data-node-context="用户机器｜日志原文、消息正文与模型 Key 留在本地">
+          <title>扩展监测与恢复 · 消息 / Cron 队列 / 资源 / 升级 / 依赖 · 用户机器｜日志原文、消息正文与模型 Key 留在本地 · notified → recovered</title>
+          <rect x="438.20000000000005" y="386" width="256" height="72" rx="8" class="c-mask"/>
+          <rect x="438.20000000000005" y="386" width="256" height="72" rx="8" class="c-backend" data-animate="node" style="--step:3" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(444.20000000000005 392) scale(0.6875)">
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="636.8" y="462" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">诊断决策</text>
-        <text data-detail="context" x="636.8" y="478" class="t-muted" font-size="10.5" text-anchor="middle">病例证据、AI 或模板、置信度</text>
-        <text data-detail="fine" x="636.8" y="492" class="t-backend" font-size="7" text-anchor="middle">AI 诊断 T06</text>
+          <text data-node-label="" data-detail-anchor="" x="566.2" y="420" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">扩展监测与恢复</text>
+        <text data-detail="context" x="566.2" y="436" class="t-muted" font-size="10.5" text-anchor="middle">消息 / Cron 队列 / 资源 / 升级 / 依赖</text>
+        <text data-detail="fine" x="566.2" y="450" class="t-backend" font-size="7" text-anchor="middle">notified → recovered</text>
         </g>
 
-        <g id="node-repair" data-node-id="repair" data-node-label="修复执行与自检" tabindex="0" role="button" aria-label="聚焦修复执行与自检，快照、白名单 runbook、verification, 用户机器｜日志原文与模型 Key 留在本地" aria-pressed="false" data-node-kind="backend" data-node-sublabel="快照、白名单 runbook、verification" data-node-tag="真实 runbook T07" data-node-context="用户机器｜日志原文与模型 Key 留在本地">
-          <title>修复执行与自检 · 快照、白名单 runbook、verification · 用户机器｜日志原文与模型 Key 留在本地 · 真实 runbook T07</title>
-          <rect x="78" y="350" width="223" height="72" rx="8" class="c-mask"/>
-          <rect x="78" y="350" width="223" height="72" rx="8" class="c-backend" data-animate="node" style="--step:11" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(84 356) scale(0.6875)">
+        <g id="node-diagnosis" data-node-id="diagnosis" data-node-label="Pi 诊断与病例检索" tabindex="0" role="button" aria-label="聚焦Pi 诊断与病例检索，Pi DeepSeek · 病例证据 · 模板降级, 用户机器｜日志原文、消息正文与模型 Key 留在本地" aria-pressed="false" data-node-kind="backend" data-node-sublabel="Pi DeepSeek · 病例证据 · 模板降级" data-node-tag="已实现" data-node-context="用户机器｜日志原文、消息正文与模型 Key 留在本地">
+          <title>Pi 诊断与病例检索 · Pi DeepSeek · 病例证据 · 模板降级 · 用户机器｜日志原文、消息正文与模型 Key 留在本地 · 已实现</title>
+          <rect x="600.8" y="608" width="216" height="72" rx="8" class="c-mask"/>
+          <rect x="600.8" y="608" width="216" height="72" rx="8" class="c-backend" data-animate="node" style="--step:8" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(606.8 614) scale(0.6875)">
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="189.5" y="384" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">修复执行与自检</text>
-        <text data-detail="context" x="189.5" y="400" class="t-muted" font-size="10.5" text-anchor="middle">快照、白名单 runbook、verification</text>
-        <text data-detail="fine" x="189.5" y="414" class="t-backend" font-size="7" text-anchor="middle">真实 runbook T07</text>
+          <text data-node-label="" data-detail-anchor="" x="708.8" y="642" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">Pi 诊断与病例检索</text>
+        <text data-detail="context" x="708.8" y="658" class="t-muted" font-size="10.5" text-anchor="middle">Pi DeepSeek · 病例证据 · 模板降级</text>
+        <text data-detail="fine" x="708.8" y="672" class="t-backend" font-size="7" text-anchor="middle">已实现</text>
         </g>
 
-        <g id="node-tasks" data-node-id="tasks" data-node-label="故障检测与任务管理" tabindex="0" role="button" aria-label="聚焦故障检测与任务管理，去重、检测、状态机、审计, 云端管理平面｜只接收脱敏事件与结构化结果" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="去重、检测、状态机、审计" data-node-tag="真实云端 T08–T10" data-node-context="云端管理平面｜只接收脱敏事件与结构化结果">
-          <title>故障检测与任务管理 · 去重、检测、状态机、审计 · 云端管理平面｜只接收脱敏事件与结构化结果 · 真实云端 T08–T10</title>
-          <rect x="100.5" y="560" width="178" height="72" rx="8" class="c-mask"/>
-          <rect x="100.5" y="560" width="178" height="72" rx="8" class="c-cloud" data-animate="node" style="--step:4" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="cloud" class="semantic-sigil s-cloud" transform="translate(106.5 566) scale(0.6875)">
+        <g id="node-repair" data-node-id="repair" data-node-label="修复执行与自检" tabindex="0" role="button" aria-label="聚焦修复执行与自检，渠道 / 配置 / 技能 / 子 agent 四条 runbook, 用户机器｜日志原文、消息正文与模型 Key 留在本地" aria-pressed="false" data-node-kind="backend" data-node-sublabel="渠道 / 配置 / 技能 / 子 agent 四条 runbook" data-node-tag="已实现" data-node-context="用户机器｜日志原文、消息正文与模型 Key 留在本地">
+          <title>修复执行与自检 · 渠道 / 配置 / 技能 / 子 agent 四条 runbook · 用户机器｜日志原文、消息正文与模型 Key 留在本地 · 已实现</title>
+          <rect x="78" y="530" width="256" height="72" rx="8" class="c-mask"/>
+          <rect x="78" y="530" width="256" height="72" rx="8" class="c-backend" data-animate="node" style="--step:12" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(84 536) scale(0.6875)">
+            <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
+          </g>
+          <text data-node-label="" data-detail-anchor="" x="206" y="564" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">修复执行与自检</text>
+        <text data-detail="context" x="206" y="580" class="t-muted" font-size="9.8" text-anchor="middle">渠道 / 配置 / 技能 / 子 agent 四条 runbook</text>
+        <text data-detail="fine" x="206" y="594" class="t-backend" font-size="7" text-anchor="middle">已实现</text>
+        </g>
+
+        <g id="node-tasks" data-node-id="tasks" data-node-label="故障检测与任务管理" tabindex="0" role="button" aria-label="聚焦故障检测与任务管理，SQLite · 十类故障 · 状态机 / 审计, 云端管理平面｜脱敏事件、任务、病例与恢复状态" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="SQLite · 十类故障 · 状态机 / 审计" data-node-tag="已实现" data-node-context="云端管理平面｜脱敏事件、任务、病例与恢复状态">
+          <title>故障检测与任务管理 · SQLite · 十类故障 · 状态机 / 审计 · 云端管理平面｜脱敏事件、任务、病例与恢复状态 · 已实现</title>
+          <rect x="77" y="740" width="216" height="72" rx="8" class="c-mask"/>
+          <rect x="77" y="740" width="216" height="72" rx="8" class="c-cloud" data-animate="node" style="--step:5" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="cloud" class="semantic-sigil s-cloud" transform="translate(83 746) scale(0.6875)">
             <path d="M4.3 12.5h7.3a2.4 2.4 0 0 0 .2-4.8 4 4 0 0 0-7.5-1.3A3.1 3.1 0 0 0 4.3 12.5Z"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="189.5" y="594" class="t-primary" font-size="12" font-weight="600" text-anchor="middle">故障检测与任务管理</text>
-        <text data-detail="context" x="189.5" y="610" class="t-muted" font-size="10.5" text-anchor="middle">去重、检测、状态机、审计</text>
-        <text data-detail="fine" x="189.5" y="624" class="t-cloud" font-size="7" text-anchor="middle">真实云端 T08–T10</text>
+          <text data-node-label="" data-detail-anchor="" x="185" y="774" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">故障检测与任务管理</text>
+        <text data-detail="context" x="185" y="790" class="t-muted" font-size="10.5" text-anchor="middle">SQLite · 十类故障 · 状态机 / 审计</text>
+        <text data-detail="fine" x="185" y="804" class="t-cloud" font-size="7" text-anchor="middle">已实现</text>
         </g>
 
-        <g id="node-authorization" data-node-id="authorization" data-node-label="授权与命令通道" tabindex="0" role="button" aria-label="聚焦授权与命令通道，confirm / reject · diagnose / repair · ack, 云端管理平面｜只接收脱敏事件与结构化结果" aria-pressed="false" data-node-kind="security" data-node-sublabel="confirm / reject · diagnose / repair · ack" data-node-tag="真实 API T09 / T11" data-node-context="云端管理平面｜只接收脱敏事件与结构化结果">
-          <title>授权与命令通道 · confirm / reject · diagnose / repair · ack · 云端管理平面｜只接收脱敏事件与结构化结果 · 真实 API T09 / T11</title>
-          <rect x="340.8" y="570" width="256" height="72" rx="8" class="c-mask"/>
-          <rect x="340.8" y="570" width="256" height="72" rx="8" class="c-security" data-animate="node" style="--step:5" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="security" class="semantic-sigil s-security" transform="translate(346.8 576) scale(0.6875)">
+        <g id="node-authorization" data-node-id="authorization" data-node-label="授权与可靠命令通道" tabindex="0" role="button" aria-label="聚焦授权与可靠命令通道，confirm / ack · 租约重投 · 实例归属, 云端管理平面｜脱敏事件、任务、病例与恢复状态" aria-pressed="false" data-node-kind="security" data-node-sublabel="confirm / ack · 租约重投 · 实例归属" data-node-tag="已实现" data-node-context="云端管理平面｜脱敏事件、任务、病例与恢复状态">
+          <title>授权与可靠命令通道 · confirm / ack · 租约重投 · 实例归属 · 云端管理平面｜脱敏事件、任务、病例与恢复状态 · 已实现</title>
+          <rect x="594.3" y="750" width="229" height="72" rx="8" class="c-mask"/>
+          <rect x="594.3" y="750" width="229" height="72" rx="8" class="c-security" data-animate="node" style="--step:7" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="security" class="semantic-sigil s-security" transform="translate(600.3 756) scale(0.6875)">
             <path d="M8 2.2 13 4v3.5c0 3.1-1.8 5.4-5 6.5-3.2-1.1-5-3.4-5-6.5V4Z"/>
             <path d="m5.8 8 1.5 1.5 3-3"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="468.8" y="604" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">授权与命令通道</text>
-        <text data-detail="context" x="468.8" y="620" class="t-muted" font-size="9.8" text-anchor="middle">confirm / reject · diagnose / repair · ack</text>
-        <text data-detail="fine" x="468.8" y="634" class="t-security" font-size="7" text-anchor="middle">真实 API T09 / T11</text>
+          <text data-node-label="" data-detail-anchor="" x="708.8" y="784" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">授权与可靠命令通道</text>
+        <text data-detail="context" x="708.8" y="800" class="t-muted" font-size="10.5" text-anchor="middle">confirm / ack · 租约重投 · 实例归属</text>
+        <text data-detail="fine" x="708.8" y="814" class="t-security" font-size="7" text-anchor="middle">已实现</text>
         </g>
 
-        <g id="node-learning" data-node-id="learning" data-node-label="病例学习与规则蒸馏" tabindex="0" role="button" aria-label="聚焦病例学习与规则蒸馏，病例库、coach、draft → active, 云端管理平面｜只接收脱敏事件与结构化结果" aria-pressed="false" data-node-kind="database" data-node-sublabel="病例库、coach、draft → active" data-node-context="云端管理平面｜只接收脱敏事件与结构化结果">
-          <title>病例学习与规则蒸馏 · 病例库、coach、draft → active · 云端管理平面｜只接收脱敏事件与结构化结果</title>
-          <rect x="541.3" y="738" width="191" height="60" rx="8" class="c-mask"/>
-          <rect x="541.3" y="738" width="191" height="60" rx="8" class="c-database" data-animate="node" style="--step:7" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(547.3 744) scale(0.6875)">
+        <g id="node-learning" data-node-id="learning" data-node-label="病例学习与规则蒸馏" tabindex="0" role="button" aria-label="聚焦病例学习与规则蒸馏，真实修复病例 · coach · draft → active, 云端管理平面｜脱敏事件、任务、病例与恢复状态" aria-pressed="false" data-node-kind="database" data-node-sublabel="真实修复病例 · coach · draft → active" data-node-tag="已实现" data-node-context="云端管理平面｜脱敏事件、任务、病例与恢复状态">
+          <title>病例学习与规则蒸馏 · 真实修复病例 · coach · draft → active · 云端管理平面｜脱敏事件、任务、病例与恢复状态 · 已实现</title>
+          <rect x="587.8" y="918" width="242" height="72" rx="8" class="c-mask"/>
+          <rect x="587.8" y="918" width="242" height="72" rx="8" class="c-database" data-animate="node" style="--step:9" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(593.8 924) scale(0.6875)">
             <ellipse cx="8" cy="4" rx="5" ry="2"/>
             <path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="636.8" y="766" class="t-primary" font-size="13.2" font-weight="600" text-anchor="middle">病例学习与规则蒸馏</text>
-        <text data-detail="context" x="636.8" y="782" class="t-muted" font-size="10.5" text-anchor="middle">病例库、coach、draft → active</text>
+          <text data-node-label="" data-detail-anchor="" x="708.8" y="952" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">病例学习与规则蒸馏</text>
+        <text data-detail="context" x="708.8" y="968" class="t-muted" font-size="10.5" text-anchor="middle">真实修复病例 · coach · draft → active</text>
+        <text data-detail="fine" x="708.8" y="982" class="t-database" font-size="7" text-anchor="middle">已实现</text>
         </g>
 
-        <g id="node-contract" data-node-id="contract" data-node-label="共享契约 v2" tabindex="0" role="button" aria-label="聚焦共享契约 v2，事件、指纹、命令、状态机、动作, 架构组件" aria-pressed="false" data-node-kind="backend" data-node-sublabel="事件、指纹、命令、状态机、动作" data-node-context="架构组件">
-          <title>共享契约 v2 · 事件、指纹、命令、状态机、动作 · 架构组件</title>
-          <rect x="370.3" y="48" width="197" height="60" rx="8" class="c-mask"/>
-          <rect x="370.3" y="48" width="197" height="60" rx="8" class="c-backend" data-animate="node" style="--step:12" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(376.3 54) scale(0.6875)">
+        <g id="node-contract" data-node-id="contract" data-node-label="共享契约 v2" tabindex="0" role="button" aria-label="聚焦共享契约 v2，十类故障 · 七类事件 · 通知与恢复, 架构组件" aria-pressed="false" data-node-kind="backend" data-node-sublabel="十类故障 · 七类事件 · 通知与恢复" data-node-tag="已实现" data-node-context="架构组件">
+          <title>共享契约 v2 · 十类故障 · 七类事件 · 通知与恢复 · 架构组件 · 已实现</title>
+          <rect x="80" y="76" width="210" height="72" rx="8" class="c-mask"/>
+          <rect x="80" y="76" width="210" height="72" rx="8" class="c-backend" data-animate="node" style="--step:12" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(86 82) scale(0.6875)">
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="468.8" y="76" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">共享契约 v2</text>
-        <text data-detail="context" x="468.8" y="92" class="t-muted" font-size="10.5" text-anchor="middle">事件、指纹、命令、状态机、动作</text>
+          <text data-node-label="" data-detail-anchor="" x="185" y="110" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">共享契约 v2</text>
+        <text data-detail="context" x="185" y="126" class="t-muted" font-size="10.5" text-anchor="middle">十类故障 · 七类事件 · 通知与恢复</text>
+        <text data-detail="fine" x="185" y="140" class="t-backend" font-size="7" text-anchor="middle">已实现</text>
         </g>
 
         <!-- Connection labels -->
         <g data-detail="context" data-edge-from="user" data-edge-to="console" data-edge-label="查看与决策" data-edge-key="0" data-edge-id="user-console">
-          <rect x="306.05" y="938" width="58" height="14" rx="3" class="c-mask"/>
-          <text x="335.05" y="948" class="t-edge-default" font-size="9.8" font-weight="500" text-anchor="middle">查看与决策</text>
+          <rect x="360.6" y="1124" width="58" height="14" rx="3" class="c-mask"/>
+          <text x="389.6" y="1134" class="t-edge-default" font-size="9.8" font-weight="500" text-anchor="middle">查看与决策</text>
         </g>
-        <g data-detail="context" data-edge-from="gateway" data-edge-to="guardian" data-edge-label="钩子元数据（T04）" data-edge-key="1" data-edge-id="gateway-hooks">
-          <rect x="306" y="215" width="91.6" height="14" rx="3" class="c-mask"/>
-          <text x="351.8" y="225" class="t-edge-default" font-size="8" text-anchor="middle">钩子元数据（T04）</text>
+        <g data-detail="context" data-edge-from="gateway" data-edge-to="guardian" data-edge-label="核心工具 / 子 agent 钩子" data-edge-key="1" data-edge-id="gateway-hooks">
+          <rect x="219.00000000000003" y="331" width="125.19999999999999" height="14" rx="3" class="c-mask"/>
+          <text x="281.6" y="341" class="t-edge-default" font-size="8.8" font-weight="500" text-anchor="middle">核心工具 / 子 agent 钩子</text>
         </g>
-        <g data-detail="context" data-edge-from="guardian" data-edge-to="gateway" data-edge-label="Gateway 健康探针" data-edge-key="2" data-edge-id="gateway-probe">
-          <rect x="308.40000000000003" y="259" width="86.8" height="14" rx="3" class="c-mask"/>
-          <text x="351.8" y="269" class="t-edge-dashed" font-size="9" font-weight="500" text-anchor="middle">Gateway 健康探针</text>
+        <g data-detail="context" data-edge-from="gateway" data-edge-to="operational" data-edge-label="消息 / Cron / 模型元数据" data-edge-key="2" data-edge-id="gateway-operational">
+          <rect x="302.5" y="393.95" width="125.19999999999999" height="14" rx="3" class="c-mask"/>
+          <text x="365.1" y="403.95" class="t-edge-default" font-size="8.8" font-weight="500" text-anchor="middle">消息 / Cron / 模型元数据</text>
         </g>
-        <g data-detail="context" data-edge-from="guardian" data-edge-to="tasks" data-edge-label="脱敏 fault / heartbeat" data-edge-key="3" data-edge-id="fault-upload">
-          <rect x="391.9558139534879" y="503.8139534883712" width="115.6" height="14" rx="3" class="c-mask"/>
-          <text x="449.7558139534879" y="513.8139534883712" class="t-edge-emphasis" font-size="8.5" font-weight="500" text-anchor="middle">脱敏 fault / heartbeat</text>
+        <g data-detail="context" data-edge-from="guardian" data-edge-to="gateway" data-edge-label="Gateway / 渠道主动探针" data-edge-key="3" data-edge-id="gateway-probe">
+          <rect x="77.39999999999999" y="331" width="115.6" height="14" rx="3" class="c-mask"/>
+          <text x="135.2" y="341" class="t-edge-dashed" font-size="8.8" font-weight="500" text-anchor="middle">Gateway / 渠道主动探针</text>
         </g>
-        <g data-detail="context" data-edge-from="tasks" data-edge-to="authorization" data-edge-label="任务状态与待办命令" data-edge-key="4" data-edge-id="task-commands">
-          <rect x="334.0139534883726" y="685.1860465116256" width="96.39999999999999" height="14" rx="3" class="c-mask"/>
-          <text x="382.21395348837257" y="695.1860465116256" class="t-edge-default" font-size="9.3" font-weight="500" text-anchor="middle">任务状态与待办命令</text>
+        <g data-detail="context" data-edge-from="guardian" data-edge-to="tasks" data-edge-label="脱敏 fault / heartbeat" data-edge-key="4" data-edge-id="fault-upload">
+          <rect x="62.15813953488371" y="508" width="115.6" height="14" rx="3" class="c-mask"/>
+          <text x="119.95813953488371" y="518" class="t-edge-emphasis" font-size="8.5" font-weight="500" text-anchor="middle">脱敏 fault / heartbeat</text>
         </g>
-        <g data-detail="context" data-edge-from="authorization" data-edge-to="diagnosis" data-edge-label="diagnose 命令 + ack" data-edge-key="5" data-edge-id="diagnose-command">
-          <rect x="460.0999999999999" y="545.5" width="101.2" height="14" rx="3" class="c-mask"/>
-          <text x="510.69999999999993" y="555.5" class="t-edge-default" font-size="8.6" font-weight="500" text-anchor="middle">diagnose 命令 + ack</text>
+        <g data-detail="context" data-edge-from="operational" data-edge-to="tasks" data-edge-label="扩展 fault / recovery" data-edge-key="5" data-edge-id="operational-upload">
+          <rect x="418.975" y="585.5" width="110.8" height="14" rx="3" class="c-mask"/>
+          <text x="474.375" y="595.5" class="t-edge-emphasis" font-size="8.6" font-weight="500" text-anchor="middle">扩展 fault / recovery</text>
         </g>
-        <g data-detail="context" data-edge-from="diagnosis" data-edge-to="learning" data-edge-label="GET /cases/similar" data-edge-key="6" data-edge-id="case-search">
-          <rect x="527.3999999999999" y="671.5" width="96.39999999999999" height="14" rx="3" class="c-mask"/>
-          <text x="575.5999999999999" y="681.5" class="t-edge-default" font-size="10" font-weight="500" textLength="92.39999999999999" lengthAdjust="spacingAndGlyphs" text-anchor="middle">GET /cases/similar</text>
+        <g data-detail="context" data-edge-from="tasks" data-edge-to="authorization" data-edge-label="任务状态与待办命令" data-edge-key="6" data-edge-id="task-commands">
+          <rect x="395.45" y="803" width="96.39999999999999" height="14" rx="3" class="c-mask"/>
+          <text x="443.65" y="813" class="t-edge-default" font-size="9.3" font-weight="500" text-anchor="middle">任务状态与待办命令</text>
         </g>
-        <g data-detail="context" data-edge-from="diagnosis" data-edge-to="tasks" data-edge-label="diag_result / evidence" data-edge-key="7" data-edge-id="diagnosis-result">
-          <rect x="326.17499999999995" y="437" width="115.6" height="14" rx="3" class="c-mask"/>
-          <text x="383.97499999999997" y="447" class="t-edge-emphasis" font-size="10" font-weight="500" textLength="111.6" lengthAdjust="spacingAndGlyphs" text-anchor="middle">diag_result / evidence</text>
+        <g data-detail="context" data-edge-from="authorization" data-edge-to="diagnosis" data-edge-label="diagnose 命令 + ack" data-edge-key="7" data-edge-id="diagnose-command">
+          <rect x="606.0741721854318" y="712.5294117647085" width="101.2" height="14" rx="3" class="c-mask"/>
+          <text x="656.6741721854319" y="722.5294117647085" class="t-edge-default" font-size="8.6" font-weight="500" text-anchor="middle">diagnose 命令 + ack</text>
         </g>
-        <g data-detail="context" data-edge-from="tasks" data-edge-to="console" data-edge-label="卡片与任务状态" data-edge-key="8" data-edge-id="task-display">
-          <rect x="209.55" y="886" width="77.2" height="14" rx="3" class="c-mask"/>
-          <text x="248.15" y="896" class="t-edge-default" font-size="9.5" font-weight="500" text-anchor="middle">卡片与任务状态</text>
+        <g data-detail="context" data-edge-from="diagnosis" data-edge-to="learning" data-edge-label="GET /cases/similar" data-edge-key="8" data-edge-id="case-search">
+          <rect x="748.4" y="591.7777777777778" width="96.39999999999999" height="14" rx="3" class="c-mask"/>
+          <text x="796.6" y="601.7777777777778" class="t-edge-default" font-size="10" font-weight="500" textLength="92.39999999999999" lengthAdjust="spacingAndGlyphs" text-anchor="middle">GET /cases/similar</text>
         </g>
-        <g data-detail="context" data-edge-from="console" data-edge-to="authorization" data-edge-label="confirm / reject" data-edge-key="9" data-edge-id="user-confirm">
-          <rect x="383.00000000000006" y="845" width="86.8" height="14" rx="3" class="c-mask"/>
-          <text x="426.40000000000003" y="855" class="t-edge-security" font-size="10" font-weight="500" textLength="82.8" lengthAdjust="spacingAndGlyphs" text-anchor="middle">confirm / reject</text>
+        <g data-detail="context" data-edge-from="diagnosis" data-edge-to="tasks" data-edge-label="pending_confirm / notified" data-edge-key="9" data-edge-id="diagnosis-result">
+          <rect x="456.44999999999993" y="624" width="134.8" height="14" rx="3" class="c-mask"/>
+          <text x="523.8499999999999" y="634" class="t-edge-emphasis" font-size="10" font-weight="500" textLength="130.8" lengthAdjust="spacingAndGlyphs" text-anchor="middle">pending_confirm / notified</text>
         </g>
-        <g data-detail="context" data-edge-from="authorization" data-edge-to="repair" data-edge-label="确认后 repair + ack" data-edge-key="10" data-edge-id="repair-command">
-          <rect x="234.4" y="484" width="101.2" height="14" rx="3" class="c-mask"/>
-          <text x="285" y="494" class="t-edge-security" font-size="8.7" font-weight="500" text-anchor="middle">确认后 repair + ack</text>
+        <g data-detail="context" data-edge-from="tasks" data-edge-to="console" data-edge-label="修复卡片 + 通知 / 恢复" data-edge-key="10" data-edge-id="task-display">
+          <rect x="294.5" y="1064" width="115.6" height="14" rx="3" class="c-mask"/>
+          <text x="352.3" y="1074" class="t-edge-default" font-size="9" font-weight="500" text-anchor="middle">修复卡片 + 通知 / 恢复</text>
         </g>
-        <g data-detail="context" data-edge-from="repair" data-edge-to="tasks" data-edge-label="repair_result + verification" data-edge-key="11" data-edge-id="repair-result">
-          <rect x="60.20463576158947" y="431" width="144.4" height="14" rx="3" class="c-mask"/>
-          <text x="132.40463576158947" y="441" class="t-edge-emphasis" font-size="10" font-weight="500" textLength="140.4" lengthAdjust="spacingAndGlyphs" text-anchor="middle">repair_result + verification</text>
+        <g data-detail="context" data-edge-from="console" data-edge-to="authorization" data-edge-label="confirm / reject" data-edge-key="11" data-edge-id="user-confirm">
+          <rect x="577.8000000000001" y="826" width="86.8" height="14" rx="3" class="c-mask"/>
+          <text x="621.2" y="836" class="t-edge-security" font-size="10" font-weight="500" textLength="82.8" lengthAdjust="spacingAndGlyphs" text-anchor="middle">confirm / reject</text>
         </g>
-        <g data-detail="context" data-edge-from="tasks" data-edge-to="learning" data-edge-label="成功 / 失败病例；规则更新" data-edge-key="12" data-edge-id="case-learning">
-          <rect x="329.9" y="734" width="130" height="14" rx="3" class="c-mask"/>
-          <text x="394.9" y="744" class="t-edge-default" font-size="8" text-anchor="middle">成功 / 失败病例；规则更新</text>
+        <g data-detail="context" data-edge-from="authorization" data-edge-to="repair" data-edge-label="仅四个副作用动作 + ack" data-edge-key="12" data-edge-id="repair-command">
+          <rect x="236.39999999999998" y="665.5" width="115.6" height="14" rx="3" class="c-mask"/>
+          <text x="294.2" y="675.5" class="t-edge-security" font-size="9" font-weight="500" text-anchor="middle">仅四个副作用动作 + ack</text>
         </g>
-        <g data-detail="context" data-edge-from="learning" data-edge-to="diagnosis" data-edge-label="提升下次诊断证据" data-edge-key="13" data-edge-id="learning-feedback">
-          <rect x="649.8" y="612" width="86.8" height="14" rx="3" class="c-mask"/>
-          <text x="693.1999999999999" y="622" class="t-edge-dashed" font-size="9.4" font-weight="500" text-anchor="middle">提升下次诊断证据</text>
+        <g data-detail="context" data-edge-from="repair" data-edge-to="tasks" data-edge-label="repair_result + verification" data-edge-key="13" data-edge-id="repair-result">
+          <rect x="202.2602649006625" y="648.7647058823559" width="144.4" height="14" rx="3" class="c-mask"/>
+          <text x="274.4602649006625" y="658.7647058823559" class="t-edge-emphasis" font-size="10" font-weight="500" textLength="140.4" lengthAdjust="spacingAndGlyphs" text-anchor="middle">repair_result + verification</text>
         </g>
-        <g data-detail="context" data-edge-from="contract" data-edge-to="guardian" data-edge-label="事件与指纹类型" data-edge-key="14" data-edge-id="contract-sidecar">
-          <rect x="392.59999999999997" y="153" width="77.2" height="14" rx="3" class="c-mask"/>
-          <text x="431.2" y="163" class="t-edge-dashed" font-size="9.5" font-weight="500" text-anchor="middle">事件与指纹类型</text>
+        <g data-detail="context" data-edge-from="tasks" data-edge-to="learning" data-edge-label="仅 repair_result 写病例" data-edge-key="14" data-edge-id="case-learning">
+          <rect x="372.2" y="914" width="120.39999999999999" height="14" rx="3" class="c-mask"/>
+          <text x="432.4" y="924" class="t-edge-default" font-size="8.6" font-weight="500" text-anchor="middle">仅 repair_result 写病例</text>
         </g>
-        <g data-detail="context" data-edge-from="contract" data-edge-to="tasks" data-edge-label="任务与命令契约" data-edge-key="15" data-edge-id="contract-cloud">
-          <rect x="56.976744186046446" y="155.2790697674419" width="77.2" height="14" rx="3" class="c-mask"/>
-          <text x="95.57674418604645" y="165.2790697674419" class="t-edge-dashed" font-size="9.5" font-weight="500" text-anchor="middle">任务与命令契约</text>
+        <g data-detail="context" data-edge-from="learning" data-edge-to="diagnosis" data-edge-label="提升后续诊断证据" data-edge-key="15" data-edge-id="learning-feedback">
+          <rect x="731.9" y="874" width="86.8" height="14" rx="3" class="c-mask"/>
+          <text x="775.3" y="884" class="t-edge-dashed" font-size="9.4" font-weight="500" text-anchor="middle">提升后续诊断证据</text>
+        </g>
+        <g data-detail="context" data-edge-from="contract" data-edge-to="guardian" data-edge-label="事件与指纹类型" data-edge-key="16" data-edge-id="contract-sidecar">
+          <rect x="113.36688741721879" y="171.94736842105277" width="77.2" height="14" rx="3" class="c-mask"/>
+          <text x="151.9668874172188" y="181.94736842105277" class="t-edge-dashed" font-size="9.5" font-weight="500" text-anchor="middle">事件与指纹类型</text>
+        </g>
+        <g data-detail="context" data-edge-from="contract" data-edge-to="tasks" data-edge-label="任务与恢复契约" data-edge-key="17" data-edge-id="contract-cloud">
+          <rect x="56.976744186046446" y="201.51162790697686" width="77.2" height="14" rx="3" class="c-mask"/>
+          <text x="95.57674418604645" y="211.51162790697686" class="t-edge-dashed" font-size="9.5" font-weight="500" text-anchor="middle">任务与恢复契约</text>
         </g>
 
         <!-- Boundary labels (foreground masks keep routes out of titles) -->
-        <g data-graph-role="structural-frame-label" data-composition-frame-id="0" data-composition-frame-kind="security-group" data-composition-frame-label="用户机器｜日志原文与模型 Key 留在本地">
-          <rect data-graph-role="structural-frame-label-mask" x="64" y="186" width="209.79999999999998" height="16" rx="3" class="c-mask"/>
-          <text data-boundary-label="" x="68" y="199" class="t-security" font-size="9" font-weight="600">用户机器｜日志原文与模型 Key 留在本地</text>
+        <g data-graph-role="structural-frame-label" data-composition-frame-id="0" data-composition-frame-kind="security-group" data-composition-frame-label="用户机器｜日志原文、消息正文与模型 Key 留在本地">
+          <rect data-graph-role="structural-frame-label-mask" x="200" y="198" width="263.79999999999995" height="16" rx="3" class="c-mask"/>
+          <text data-boundary-label="" x="204" y="211" class="t-security" font-size="9" font-weight="600">用户机器｜日志原文、消息正文与模型 Key 留在本地</text>
         </g>
 
-        <g data-graph-role="structural-frame-label" data-composition-frame-id="1" data-composition-frame-kind="region" data-composition-frame-label="云端管理平面｜只接收脱敏事件与结构化结果">
-          <rect data-graph-role="structural-frame-label-mask" x="532.3" y="798" width="226" height="16" rx="3" class="c-mask"/>
-          <text data-boundary-label="" x="536.3" y="811" class="t-cloud" font-size="9" font-weight="600">云端管理平面｜只接收脱敏事件与结构化结果</text>
+        <g data-graph-role="structural-frame-label" data-composition-frame-id="1" data-composition-frame-kind="region" data-composition-frame-label="云端管理平面｜脱敏事件、任务、病例与恢复状态">
+          <rect data-graph-role="structural-frame-label-mask" x="608.1999999999999" y="990" width="247.6" height="16" rx="3" class="c-mask"/>
+          <text data-boundary-label="" x="612.1999999999999" y="1003" class="t-cloud" font-size="9" font-weight="600">云端管理平面｜脱敏事件、任务、病例与恢复状态</text>
         </g>
 
         <!-- Legend -->
         <g data-legend="" data-legend-bridge="">
-          <text x="40" y="1026" class="t-primary" font-size="12" font-weight="650">图例</text>
-          <g data-legend-semantic-kind="frontend" data-legend-kind="frontend" data-legend-label="前端" data-legend-x="40" data-legend-baseline="1046" data-legend-width="68">
-            <rect x="40" y="1037" width="16" height="10" rx="2.5" class="c-frontend" stroke-width="1"/>
-            <text x="62" y="1046" class="t-muted" font-size="10" font-weight="500">前端</text>
+          <text x="40" y="1212" class="t-primary" font-size="12" font-weight="650">图例</text>
+          <g data-legend-semantic-kind="frontend" data-legend-kind="frontend" data-legend-label="前端" data-legend-x="40" data-legend-baseline="1232" data-legend-width="68">
+            <rect x="40" y="1223" width="16" height="10" rx="2.5" class="c-frontend" stroke-width="1"/>
+            <text x="62" y="1232" class="t-muted" font-size="10" font-weight="500">前端</text>
           </g>
-          <g data-legend-semantic-kind="backend" data-legend-kind="backend" data-legend-label="后端" data-legend-x="130" data-legend-baseline="1046" data-legend-width="68">
-            <rect x="130" y="1037" width="16" height="10" rx="2.5" class="c-backend" stroke-width="1"/>
-            <text x="152" y="1046" class="t-muted" font-size="10" font-weight="500">后端</text>
+          <g data-legend-semantic-kind="backend" data-legend-kind="backend" data-legend-label="后端" data-legend-x="130" data-legend-baseline="1232" data-legend-width="68">
+            <rect x="130" y="1223" width="16" height="10" rx="2.5" class="c-backend" stroke-width="1"/>
+            <text x="152" y="1232" class="t-muted" font-size="10" font-weight="500">后端</text>
           </g>
-          <g data-legend-semantic-kind="database" data-legend-kind="database" data-legend-label="数据库" data-legend-x="220" data-legend-baseline="1046" data-legend-width="81">
-            <rect x="220" y="1037" width="16" height="10" rx="2.5" class="c-database" stroke-width="1"/>
-            <text x="242" y="1046" class="t-muted" font-size="10" font-weight="500">数据库</text>
+          <g data-legend-semantic-kind="database" data-legend-kind="database" data-legend-label="数据库" data-legend-x="220" data-legend-baseline="1232" data-legend-width="81">
+            <rect x="220" y="1223" width="16" height="10" rx="2.5" class="c-database" stroke-width="1"/>
+            <text x="242" y="1232" class="t-muted" font-size="10" font-weight="500">数据库</text>
           </g>
-          <g data-legend-semantic-kind="cloud" data-legend-kind="cloud" data-legend-label="云服务" data-legend-x="323" data-legend-baseline="1046" data-legend-width="81">
-            <rect x="323" y="1037" width="16" height="10" rx="2.5" class="c-cloud" stroke-width="1"/>
-            <text x="345" y="1046" class="t-muted" font-size="10" font-weight="500">云服务</text>
+          <g data-legend-semantic-kind="cloud" data-legend-kind="cloud" data-legend-label="云服务" data-legend-x="323" data-legend-baseline="1232" data-legend-width="81">
+            <rect x="323" y="1223" width="16" height="10" rx="2.5" class="c-cloud" stroke-width="1"/>
+            <text x="345" y="1232" class="t-muted" font-size="10" font-weight="500">云服务</text>
           </g>
-          <g data-legend-semantic-kind="security" data-legend-kind="security" data-legend-label="安全" data-legend-x="426" data-legend-baseline="1046" data-legend-width="68">
-            <rect x="426" y="1037" width="16" height="10" rx="2.5" class="c-security" stroke-width="1"/>
-            <text x="448" y="1046" class="t-muted" font-size="10" font-weight="500">安全</text>
+          <g data-legend-semantic-kind="security" data-legend-kind="security" data-legend-label="安全" data-legend-x="426" data-legend-baseline="1232" data-legend-width="68">
+            <rect x="426" y="1223" width="16" height="10" rx="2.5" class="c-security" stroke-width="1"/>
+            <text x="448" y="1232" class="t-muted" font-size="10" font-weight="500">安全</text>
           </g>
-          <g data-legend-semantic-kind="external" data-legend-kind="external" data-legend-label="外部系统" data-legend-x="516" data-legend-baseline="1046" data-legend-width="93">
-            <rect x="516" y="1037" width="16" height="10" rx="2.5" class="c-external" stroke-width="1"/>
-            <text x="538" y="1046" class="t-muted" font-size="10" font-weight="500">外部系统</text>
+          <g data-legend-semantic-kind="external" data-legend-kind="external" data-legend-label="外部系统" data-legend-x="516" data-legend-baseline="1232" data-legend-width="93">
+            <rect x="516" y="1223" width="16" height="10" rx="2.5" class="c-external" stroke-width="1"/>
+            <text x="538" y="1232" class="t-muted" font-size="10" font-weight="500">外部系统</text>
           </g>
         </g>
       </svg>
@@ -6790,8 +6821,19 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <h3>这是能力地图，不是微服务部署图</h3>
         </div>
         <ul>
-          <li>采集守护、诊断、修复是同一边车内的逻辑模块</li>
-          <li>检测、授权、病例学习是云端逻辑模块；共享契约独立于两侧</li>
+          <li>核心采集、扩展监测、Pi 诊断和修复是同一边车内的逻辑模块</li>
+          <li>检测、授权、病例学习位于真实 cloud-server；共享契约独立于两侧</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-dot violet"></div>
+          <h3>两条业务闭环</h3>
+        </div>
+        <ul>
+          <li>五类原始故障：诊断 → 用户确认 → 修复自检 → succeeded / failed → 病例</li>
+          <li>五类扩展异常：诊断 → notified → recovery → recovered，仅通知、不写病例</li>
         </ul>
       </div>
 
@@ -6801,7 +6843,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <h3>控制门禁</h3>
         </div>
         <ul>
-          <li>修复必须先经用户确认，诊断和修复命令都必须先 ack</li>
+          <li>命令先校验实例与租约再 ack；副作用修复必须先经用户确认</li>
           <li>只有 ok &amp;&amp; verification.ok 同时成立才判定修复成功</li>
         </ul>
       </div>
@@ -6809,11 +6851,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <div class="card">
         <div class="card-header">
           <div class="card-dot amber"></div>
-          <h3>实现边界</h3>
+          <h3>当前边界</h3>
         </div>
         <ul>
-          <li>本图按契约 v2 目标能力组织，不代表所有模块已经真实落地</li>
-          <li>真实钩子、AI、runbook、真实云端与控制台分别见 T04、T06、T07、T08–T12</li>
+          <li>核心 MVP 与五类扩展检测已实现；持续看护和单实例锁仍待加固</li>
+          <li>配置漂移仍未自动检测，Token 与成本突增明确不纳入产品范围</li>
         </ul>
       </div>
     </div>
